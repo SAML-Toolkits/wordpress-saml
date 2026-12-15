@@ -245,8 +245,11 @@ function saml_slo() {
 				exit();
 			}
 			
-			$auth->logout(home_url(), array(), $nameId, $sessionIndex, false, $nameIdFormat, $nameIdNameQualifier, $nameIdSPNameQualifier);
-			return false;
+			// End the WordPress session now: it must not depend on the IdP answering.
+			$slo_url = $auth->logout(home_url(), array(), $nameId, $sessionIndex, true, $nameIdFormat, $nameIdNameQualifier, $nameIdSPNameQualifier);
+			saml_local_logout();
+			wp_redirect($slo_url);
+			exit();
 		}
 	}
 }
@@ -657,9 +660,50 @@ function saml_acs() {
 	exit();
 }
 
+function saml_clear_cookies()
+{
+	$secure = is_ssl();
+	$cookies = array(SAML_LOGIN_COOKIE, SAML_NAMEID_COOKIE, SAML_SESSIONINDEX_COOKIE, SAML_NAMEID_FORMAT_COOKIE, SAML_NAMEID_NAME_QUALIFIER_COOKIE, SAML_NAMEID_SP_NAME_QUALIFIER_COOKIE);
+	foreach ($cookies as $cookie) {
+		setcookie($cookie, '', time() - 3600, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
+	}
+}
+
+function saml_local_logout()
+{
+	if (is_user_logged_in()) {
+		wp_logout();
+	}
+	saml_clear_cookies();
+}
+
+/** An unsigned LogoutRequest carrying an encrypted NameID: refused before any decryption. */
+function saml_sls_unsigned_encrypted_request()
+{
+	if (!isset($_GET['SAMLRequest']) || isset($_GET['Signature']) || !is_string($_GET['SAMLRequest'])) {
+		return false;
+	}
+	$decoded = base64_decode(wp_unslash($_GET['SAMLRequest']), true);
+	if ($decoded === false) {
+		return false;
+	}
+	$xml = @gzinflate($decoded);
+	return stripos($xml === false ? $decoded : $xml, 'EncryptedID') !== false;
+}
+
 function saml_sls() {
 	if (may_disable_saml()) {
 		return true;
+	}
+
+	// Ignore SAML logout messages unless SLO is enabled and an IdP SLO endpoint is set.
+	if (!get_option('onelogin_saml_slo') || !get_option('onelogin_saml_idp_slo')) {
+		wp_safe_redirect(home_url());
+		exit();
+	}
+	if (!isset($_GET['SAMLRequest']) && !isset($_GET['SAMLResponse'])) {
+		wp_safe_redirect(home_url());
+		exit();
 	}
 
 	$auth = initialize_saml();
@@ -669,22 +713,32 @@ function saml_sls() {
 	}
 
 	$retrieve_parameters_from_server = get_option('onelogin_saml_advanced_settings_retrieve_parameters_from_server', false);
-	if (isset($_GET) && isset($_GET['SAMLRequest'])) {
-		// Close session before send the LogoutResponse to the IdP
-		$auth->processSLO(false, null, $retrieve_parameters_from_server, 'wp_logout');
-	} else {
-		$auth->processSLO(false, null, $retrieve_parameters_from_server);
+	$idp_redirect = null;
+	try {
+		if (saml_sls_unsigned_encrypted_request()) {
+			$errors = array('invalid_logout_request');
+		} else if (isset($_GET['SAMLRequest'])) {
+			// $stay = true: the toolkit returns the LogoutResponse URL instead of redirecting,
+			// so local logout and cookie clearing still run.
+			$idp_redirect = $auth->processSLO(false, null, $retrieve_parameters_from_server, 'saml_local_logout', true);
+		} else {
+			$auth->processSLO(false, null, $retrieve_parameters_from_server);
+		}
+		if (!isset($errors)) {
+			$errors = $auth->getErrors();
+		}
+	} catch (\Throwable $e) {
+		saml_log_exception('sls', $e);
+		$errors = array('invalid_logout_message');
 	}
-	$errors = $auth->getErrors();
+
 	if (empty($errors)) {
-		wp_logout();
-		$secure = is_ssl();
-		setcookie(SAML_LOGIN_COOKIE, 0, time() - 3600, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_NAMEID_COOKIE, null, time() - 3600, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_SESSIONINDEX_COOKIE, null, time() - 3600, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_NAMEID_FORMAT_COOKIE, null, time() - 3600, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_NAMEID_NAME_QUALIFIER_COOKIE, null, time() - 3600, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_NAMEID_SP_NAME_QUALIFIER_COOKIE, null, time() - 3600, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
+		saml_local_logout();
+		if (!empty($idp_redirect)) {
+			// Built by the toolkit from the configured IdP SLO URL.
+			wp_redirect($idp_redirect);
+			exit();
+		}
 
 		if (get_option('onelogin_saml_forcelogin') && get_option('onelogin_saml_customize_stay_in_wordpress_after_slo')) {
 			wp_redirect(home_url().'/wp-login.php?loggedout=true');
