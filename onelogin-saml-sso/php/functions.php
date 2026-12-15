@@ -213,6 +213,16 @@ function saml_slo() {
 	$slo = get_option('onelogin_saml_slo');
 
 	if (isset($_GET['action']) && $_GET['action']  == 'logout') {
+		// Only start SAML SLO for wp-login.php logouts that carry WordPress's nonce.
+		// Without it, return and let wp-login.php ask the user to confirm.
+		if (strpos($_SERVER['SCRIPT_NAME'], 'wp-login.php') === false) {
+			return false;
+		}
+		$nonce = isset($_REQUEST['_wpnonce']) ? sanitize_text_field(wp_unslash($_REQUEST['_wpnonce'])) : '';
+		if (!wp_verify_nonce($nonce, 'log-out')) {
+			return false;
+		}
+
 		if (!$slo) {
 			wp_logout();
 			return false;
