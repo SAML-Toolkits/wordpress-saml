@@ -70,6 +70,12 @@ if (!is_saml_enabled()) {
 	return;
 }
 
+// "Prevent local login" refuses every password login, not only the wp-login.php form.
+if (get_option('onelogin_saml_customize_action_prevent_local_login', false)) {
+	add_filter('authenticate', 'saml_refuse_password_authentication', 100, 3);
+	add_filter('wp_is_application_passwords_available', '__return_false');
+}
+
 $prevent_reset_password = get_option('onelogin_saml_customize_action_prevent_reset_password', false);
 if ($prevent_reset_password) {
 	add_filter ('allow_password_reset', 'disable_password_reset' );

@@ -293,6 +293,25 @@ function saml_role_order_compare($role1, $role2) {
 	else return 0;
 }
 
+/**
+ * With "Prevent local login" on, refuse every password login: wp-login.php,
+ * XML-RPC, application passwords and third-party login forms.
+ * Break-glass: define('ONELOGIN_SAML_ALLOW_LOCAL_LOGIN', true); in wp-config.php.
+ */
+function saml_refuse_password_authentication($user, $username, $password)
+{
+	if (defined('ONELOGIN_SAML_ALLOW_LOCAL_LOGIN') && ONELOGIN_SAML_ALLOW_LOCAL_LOGIN) {
+		return $user;
+	}
+	if ($password === '' || $password === null) {
+		return $user;
+	}
+	if (apply_filters('onelogin_saml_allow_local_login', false, $user, $username)) {
+		return $user;
+	}
+	return new WP_Error('onelogin_saml_local_login_disabled', __('Local login is disabled. Use SAML single sign-on.', 'onelogin-saml-sso'));
+}
+
 function saml_log_exception($context, $e)
 {
 	if (defined('WP_DEBUG_LOG') && WP_DEBUG_LOG) {
