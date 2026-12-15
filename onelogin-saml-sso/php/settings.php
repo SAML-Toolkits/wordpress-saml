@@ -110,6 +110,9 @@ $settings = array(
         'lowercaseUrlencoding' => $opt['lowercaseUrlencoding'] == 'on' ? true : false,
         'signatureAlgorithm' => get_option('onelogin_saml_advanced_signaturealgorithm', 'http://www.w3.org/2000/09/xmldsig#rsa-sha1'),
         'digestAlgorithm' => get_option('onelogin_saml_advanced_digestalgorithm', 'http://www.w3.org/2000/09/xmldsig#sha1'),
+        // php-saml 4.6 rejects RSA 1.5 key transport by default; keep accepting it as before.
+        'allowRSA15KeyTransport' => true,
+        'allowCBCEncryption' => true,
     )
 );
 

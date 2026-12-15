@@ -5,6 +5,7 @@ Plugin URI: https://github.com/onelogin/wordpress-saml
 Description: Give users secure one-click access to WordPress from OneLogin. This SAML integration eliminates passwords and allows you to authenticate users against your existing Active Directory or LDAP server as well increase security using YubiKeys or VeriSign VIP Access, browser PKI certificates and OneLogin's flexible security policies. OneLogin is pre-integrated with thousands of apps and handles all of your SSO needs in the cloud and behind the firewall.
 Author: OneLogin, Inc.
 Version: 3.7.1
+Requires PHP: 8.0
 Author URI: http://www.onelogin.com
 */
 
@@ -12,6 +13,16 @@ Author URI: http://www.onelogin.com
 if ( !function_exists( 'add_action' ) ) {
 	echo 'Hi there!  I\'m just a plugin, not much I can do when called directly.';
 	exit;
+}
+
+// The bundled php-saml 4.6 and xmlseclibs 4 need PHP 8.0 or later.
+if (version_compare(PHP_VERSION, '8.0.0', '<')) {
+	add_action('admin_notices', function () {
+		if (current_user_can('activate_plugins')) {
+			echo '<div class="notice notice-error"><p>' . esc_html__('OneLogin SAML SSO needs PHP 8.0 or later. SAML single sign-on is disabled until PHP is upgraded.', 'onelogin-saml-sso') . '</p></div>';
+		}
+	});
+	return;
 }
 
 // Allow cookie name overriding by defining following constants prior this point. Eg.: in wp-config.php.

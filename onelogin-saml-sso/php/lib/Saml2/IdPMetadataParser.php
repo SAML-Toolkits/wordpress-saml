@@ -15,12 +15,22 @@ namespace OneLogin\Saml2;
 
 use DOMDocument;
 use Exception;
+use Throwable;
 
 /**
  * IdP Metadata Parser of SAML PHP Toolkit
  */
 class IdPMetadataParser
 {
+    /**
+     * XML retrieved by the last call to parseRemoteXML, null if no XML
+     * was retrieved (parseRemoteXML was not executed yet or its last
+     * request failed).
+     *
+     * @var string|null
+     */
+    private static $_lastFetchedXMLFromUrl = null;
+
     /**
      * Get IdP Metadata Info from URL
      *
@@ -37,12 +47,20 @@ class IdPMetadataParser
      * @param string $desiredSSOBinding   Parse specific binding SSO endpoint
      * @param string $desiredSLOBinding   Parse specific binding SLO endpoint
      * @param bool   $validatePeer        Enable or disable validate peer SSL certificate
+     * @param array  $curlOptions         Extra curl options (CURLOPT_* => value). They are applied after the
+     *                                    ones set by this method, so they override them: the timeouts (by
+     *                                    default 10 seconds to connect and 120 seconds for the whole request),
+     *                                    CURLOPT_PROTOCOLS, CURLOPT_SSL_VERIFYPEER... The only exception is
+     *                                    CURLOPT_RETURNTRANSFER, which is always enabled
      *
      * @return array metadata info in php-saml settings format
+     *
+     * @throws Exception If the metadata can not be retrieved or if a curl option is not valid
      */
-    public static function parseRemoteXML($url, $entityId = null, $desiredNameIdFormat = null, $desiredSSOBinding = Constants::BINDING_HTTP_REDIRECT, $desiredSLOBinding = Constants::BINDING_HTTP_REDIRECT, $validatePeer = false)
+    public static function parseRemoteXML($url, $entityId = null, $desiredNameIdFormat = null, $desiredSSOBinding = Constants::BINDING_HTTP_REDIRECT, $desiredSLOBinding = Constants::BINDING_HTTP_REDIRECT, $validatePeer = false, array $curlOptions = array())
     {
         $metadataInfo = array();
+        self::$_lastFetchedXMLFromUrl = null;
 
         try {
             $ch = curl_init($url);
@@ -54,9 +72,27 @@ class IdPMetadataParser
             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, 1);
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $validatePeer);
             curl_setopt($ch, CURLOPT_FAILONERROR, 1);
+            // Do not wait forever for a server that does not answer
+            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 120);
+
+            if (!empty($curlOptions)) {
+                try {
+                    $curlOptionsApplied = curl_setopt_array($ch, $curlOptions);
+                } catch (Throwable $e) {
+                    // An option that does not exist or a value of the wrong type (ValueError, TypeError)
+                    throw new Exception('Invalid curl options. '.$e->getMessage());
+                }
+                if (!$curlOptionsApplied) {
+                    throw new Exception('Invalid curl options');
+                }
+                // The metadata is read from the value that curl_exec returns
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+            }
 
             $xml = curl_exec($ch);
             if ($xml !== false) {
+                self::$_lastFetchedXMLFromUrl = $xml;
                 $metadataInfo = self::parseXML($xml, $entityId, $desiredNameIdFormat, $desiredSSOBinding, $desiredSLOBinding);
             } else {
                 throw new Exception(curl_error($ch), curl_errno($ch));
@@ -65,6 +101,19 @@ class IdPMetadataParser
             throw new Exception('Error on parseRemoteXML. '.$e->getMessage());
         }
         return $metadataInfo;
+    }
+
+    /**
+     * Returns the XML that the last call to parseRemoteXML retrieved from
+     * the URL, as it was received (it is available even if the XML could
+     * not be parsed as IdP metadata).
+     *
+     * @return string|null The XML, or null if parseRemoteXML was not
+     *                     executed yet or its last request failed
+     */
+    public static function getLastFetchedXMLFromUrl()
+    {
+        return self::$_lastFetchedXMLFromUrl;
     }
 
     /**
@@ -209,7 +258,7 @@ class IdPMetadataParser
                     $metadataInfo['sp']['NameIDFormat'] = $nameIdFormatNodes->item(0)->nodeValue;
                     if (!empty($desiredNameIdFormat)) {
                         foreach ($nameIdFormatNodes as $nameIdFormatNode) {
-                            if (strcmp($nameIdFormatNode->nodeValue, $desiredNameIdFormat) == 0) {
+                            if (strcmp($nameIdFormatNode->nodeValue, $desiredNameIdFormat) === 0) {
                                 $metadataInfo['sp']['NameIDFormat'] = $nameIdFormatNode->nodeValue;
                                 break;
                             }

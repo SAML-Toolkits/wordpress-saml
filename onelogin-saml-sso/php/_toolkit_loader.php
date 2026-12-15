@@ -27,14 +27,41 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  ********************************************************************************/
  
-// Load xmlseclibs
+// Load phpseclib 3 and paragonie/constant_time_encoding (dependencies of xmlseclibs 4).
+// The autoloader is appended, so a copy that another plugin or Composer already
+// registered is used first.
+if (!function_exists('onelogin_saml_extlib_autoload')) {
+	function onelogin_saml_extlib_autoload($class)
+	{
+		static $prefixes = null;
+		if ($prefixes === null) {
+			$extlib = dirname(__FILE__).'/extlib/';
+			$prefixes = array(
+				'phpseclib3\\' => $extlib.'phpseclib/phpseclib/',
+				'ParagonIE\\ConstantTime\\' => $extlib.'constant_time_encoding/src/',
+			);
+		}
+		foreach ($prefixes as $prefix => $dir) {
+			if (strncmp($class, $prefix, strlen($prefix)) === 0) {
+				$file = $dir.str_replace('\\', '/', substr($class, strlen($prefix))).'.php';
+				if (is_file($file)) {
+					require $file;
+				}
+				return;
+			}
+		}
+	}
+	spl_autoload_register('onelogin_saml_extlib_autoload');
+}
+
+// Load xmlseclibs 4
 if (!class_exists("\RobRichards\XMLSecLibs\XMLSecurityKey")) {
 	$xmlseclibsSrcDir = dirname(__FILE__).'/extlib/xmlseclibs/src';
 
+	include_once $xmlseclibsSrcDir.'/Utils/XPath.php';
 	include_once $xmlseclibsSrcDir.'/XMLSecEnc.php';
 	include_once $xmlseclibsSrcDir.'/XMLSecurityDSig.php';
 	include_once $xmlseclibsSrcDir.'/XMLSecurityKey.php';
-	include_once $xmlseclibsSrcDir.'/Utils/XPath.php';
 }
 
 // Load php-saml
