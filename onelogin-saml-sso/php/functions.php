@@ -481,6 +481,7 @@ function saml_acs() {
 		$userdata['user_email'] = $email;
 	}
 
+	$idp_sent_roles = false;
 	if (!empty($attrs)) {
 		$firstNameMapping = get_option('onelogin_saml_attr_mapping_firstname');
 		$lastNameMapping = get_option('onelogin_saml_attr_mapping_lastname');
@@ -499,6 +500,7 @@ function saml_acs() {
 		}
 
 		if (!empty($roleMapping) && isset($attrs[$roleMapping])){
+			$idp_sent_roles = true;
 			$multiValued = get_option('onelogin_saml_role_mapping_multivalued_in_one_attribute_value', false);
 			if ($multiValued && count($attrs[$roleMapping]) == 1) {
 				$roleValues = array();
@@ -625,6 +627,11 @@ function saml_acs() {
 					$roles = $userdata['roles'];
 					unset($userdata['roles']);
 				}
+			}
+
+			// A demotion at the IdP must reach WordPress when the admin opts in.
+			if (empty($roles) && $idp_sent_roles && $user_id != 1 && get_option('onelogin_saml_role_mapping_reset_unmatched', false) && !get_option('onelogin_saml_role_mapping_preserve_existing', false)) {
+				$roles = array(get_option('default_role'));
 			}
 
 			$GLOBALS['onelogin_saml_acs_updating_user'] = true;

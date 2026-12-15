@@ -80,7 +80,8 @@ function onelogin_saml_configuration()
     $special_fields = array(
         'onelogin_saml_role_mapping_multivalued_in_one_attribute_value',
         'onelogin_saml_role_mapping_multivalued_pattern',
-        'onelogin_saml_role_mapping_preserve_existing'
+        'onelogin_saml_role_mapping_preserve_existing',
+        'onelogin_saml_role_mapping_reset_unmatched'
     );
 
     foreach ($fields as $section => $settings) {
@@ -321,6 +322,13 @@ function plugin_setting_boolean_onelogin_saml_role_mapping_multivalued_in_one_at
     echo '<input type="checkbox" name="onelogin_saml_role_mapping_multivalued_in_one_attribute_value" id="onelogin_saml_role_mapping_multivalued_in_one_attribute_value"
 		  '.($value ? 'checked="checked"' : '').'>
 		  <p class="description">'.__("Sometimes role values are provided in an unique attribute statement (instead multiple attribute statements). If that is the case, activate this and the plugin will try to split those values by ;<br>Use a regular expression pattern in order to extract complex data.", 'onelogin-saml-sso').'</p>';
+}
+
+function plugin_setting_boolean_onelogin_saml_role_mapping_reset_unmatched($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_role_mapping_reset_unmatched') : get_option('onelogin_saml_role_mapping_reset_unmatched');
+    echo '<input type="checkbox" name="onelogin_saml_role_mapping_reset_unmatched" id="onelogin_saml_role_mapping_reset_unmatched" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__("When the IdP sends the role attribute but none of its values match a mapping, set the user to the default role. A response without the role attribute leaves the roles unchanged. Has no effect while 'Preserve existing roles' is on.", 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_boolean_onelogin_saml_role_mapping_preserve_existing($network = false)
@@ -1045,6 +1053,11 @@ function get_onelogin_saml_settings_role_mapping()
 
     $fields['onelogin_saml_role_mapping_preserve_existing'] = array(
         __('Preserve existing roles', 'onelogin-saml-sso'),
+        'boolean'
+    );
+
+    $fields['onelogin_saml_role_mapping_reset_unmatched'] = array(
+        __('Reset role when no mapping matches', 'onelogin-saml-sso'),
         'boolean'
     );
 
