@@ -640,7 +640,7 @@ function plugin_setting_select_onelogin_saml_advanced_requestedauthncontext($net
 
 function plugin_setting_select_onelogin_saml_advanced_signaturealgorithm($network = false)
 {
-    $signaturealgorithm_value = $network ? get_site_option('onelogin_saml_advanced_signaturealgorithm') : get_option('onelogin_saml_advanced_signaturealgorithm');
+    $signaturealgorithm_value = $network ? get_site_option('onelogin_saml_advanced_signaturealgorithm', XMLSecurityKey::RSA_SHA256) : get_option('onelogin_saml_advanced_signaturealgorithm', XMLSecurityKey::RSA_SHA256);
     $posible_signaturealgorithm_values = array(
         XMLSecurityKey::RSA_SHA1 => XMLSecurityKey::RSA_SHA1,
         XMLSecurityKey::DSA_SHA1 => XMLSecurityKey::DSA_SHA1,
@@ -661,7 +661,7 @@ function plugin_setting_select_onelogin_saml_advanced_signaturealgorithm($networ
 
 function plugin_setting_select_onelogin_saml_advanced_digestalgorithm($network = false)
 {
-    $digestalgorithm_value = $network ? get_site_option('onelogin_saml_advanced_digestalgorithm') : get_option('onelogin_saml_advanced_digestalgorithm');
+    $digestalgorithm_value = $network ? get_site_option('onelogin_saml_advanced_digestalgorithm', XMLSecurityDSig::SHA256) : get_option('onelogin_saml_advanced_digestalgorithm', XMLSecurityDSig::SHA256);
     $posible_digestalgorithm_values = array(
         XMLSecurityDSig::SHA1 => XMLSecurityDSig::SHA1,
         XMLSecurityDSig::SHA256 => XMLSecurityDSig::SHA256,
