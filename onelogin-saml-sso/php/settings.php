@@ -110,9 +110,10 @@ $settings = array(
         'lowercaseUrlencoding' => $opt['lowercaseUrlencoding'] == 'on' ? true : false,
         'signatureAlgorithm' => get_option('onelogin_saml_advanced_signaturealgorithm', 'http://www.w3.org/2000/09/xmldsig#rsa-sha1'),
         'digestAlgorithm' => get_option('onelogin_saml_advanced_digestalgorithm', 'http://www.w3.org/2000/09/xmldsig#sha1'),
-        // php-saml 4.6 rejects RSA 1.5 key transport by default; keep accepting it as before.
-        'allowRSA15KeyTransport' => true,
-        'allowCBCEncryption' => true,
+        // php-saml 4.6 refuses RSA 1.5 key transport by default. The plugin keeps RSA 1.5
+        // and AES-CBC/3DES accepted, as in 3.7.1, until the administrator turns them off.
+        'allowRSA15KeyTransport' => (bool) get_option('onelogin_saml_advanced_accept_rsa15_key_transport', 'on'),
+        'allowCBCEncryption' => (bool) get_option('onelogin_saml_advanced_accept_cbc_encryption', 'on'),
     )
 );
 

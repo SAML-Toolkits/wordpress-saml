@@ -477,6 +477,20 @@ function plugin_setting_boolean_onelogin_saml_advanced_settings_want_assertion_s
           '<p class="description">'.__('Reject unsigned saml:Assertion received', 'onelogin-saml-sso').'</p>';
 }
 
+function plugin_setting_boolean_onelogin_saml_advanced_accept_cbc_encryption($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_advanced_accept_cbc_encryption', 'on') : get_option('onelogin_saml_advanced_accept_cbc_encryption', 'on');
+    echo '<input type="checkbox" name="onelogin_saml_advanced_accept_cbc_encryption" id="onelogin_saml_advanced_accept_cbc_encryption" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Accept encrypted assertions and NameIDs that use AES-CBC or 3DES. Turn off when the IdP encrypts with AES-GCM and RSA-OAEP.', 'onelogin-saml-sso').'</p>';
+}
+
+function plugin_setting_boolean_onelogin_saml_advanced_accept_rsa15_key_transport($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_advanced_accept_rsa15_key_transport', 'on') : get_option('onelogin_saml_advanced_accept_rsa15_key_transport', 'on');
+    echo '<input type="checkbox" name="onelogin_saml_advanced_accept_rsa15_key_transport" id="onelogin_saml_advanced_accept_rsa15_key_transport" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Accept encryption keys wrapped with RSA 1.5 (PKCS#1 v1.5). Turn off when the IdP encrypts with AES-GCM and RSA-OAEP.', 'onelogin-saml-sso').'</p>';
+}
+
 function plugin_setting_boolean_onelogin_saml_advanced_settings_want_assertion_encrypted($network = false)
 {
     $value = $network ? get_site_option('onelogin_saml_advanced_settings_want_assertion_encrypted') : get_option('onelogin_saml_advanced_settings_want_assertion_encrypted');
@@ -695,6 +709,8 @@ function onelogin_saml_default_on_options()
 {
     return array(
         'onelogin_saml_reject_normalized_identifiers',
+        'onelogin_saml_advanced_accept_cbc_encryption',
+        'onelogin_saml_advanced_accept_rsa15_key_transport',
     );
 }
 
@@ -1133,6 +1149,14 @@ function get_onelogin_saml_settings_advanced()
         ),
         'onelogin_saml_advanced_settings_want_assertion_encrypted' =>  array(
             __('Reject Unencrypted Assertions', 'onelogin-saml-sso'),
+            'boolean'
+        ),
+        'onelogin_saml_advanced_accept_cbc_encryption' =>  array(
+            __('Accept AES-CBC and 3DES encrypted assertions', 'onelogin-saml-sso'),
+            'boolean'
+        ),
+        'onelogin_saml_advanced_accept_rsa15_key_transport' =>  array(
+            __('Accept RSA 1.5 key transport', 'onelogin-saml-sso'),
             'boolean'
         ),
         'onelogin_saml_advanced_settings_retrieve_parameters_from_server' =>  array(

@@ -31,11 +31,6 @@ echo '<h1>'.__('OneLogin SSO/SAML Settings validation', 'onelogin-saml-sso').'</
 echo __('Debug mode', 'onelogin-saml-sso').' '. ($settings['debug']?'<strong>on</strong>. '.__("In production turn it off", 'onelogin-saml-sso'):'<strong>off</strong>').'<br>';
 echo __('Strict mode', 'onelogin-saml-sso').' '. ($settings['strict']?'<strong>on</strong>':'<strong>off</strong>. '.__("In production we recommend to turn it on.", 'onelogin-saml-sso')).'<br>';
 
-$xmlseclibs_file = (new ReflectionClass('RobRichards\XMLSecLibs\XMLSecurityKey'))->getFileName();
-if (strpos(wp_normalize_path((string) $xmlseclibs_file), wp_normalize_path(dirname(__FILE__) . '/extlib/')) !== 0) {
-	echo '<p style="color:red">' . esc_html(sprintf(__('Another plugin loaded its own xmlseclibs (%s) before this one; the encryption options may not apply.', 'onelogin-saml-sso'), $xmlseclibs_file)) . '</p>';
-}
-
 $spPrivatekey = $settings['sp']['privateKey'];
 $spCert = $settings['sp']['x509cert'];
 
