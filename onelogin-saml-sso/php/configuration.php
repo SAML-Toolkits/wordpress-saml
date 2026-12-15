@@ -555,7 +555,7 @@ function plugin_setting_boolean_onelogin_saml_advanced_settings_use_proxy_vars($
     $value = $network ? get_site_option('onelogin_saml_advanced_settings_use_proxy_vars') : get_option('onelogin_saml_advanced_settings_use_proxy_vars');
     echo '<input type="checkbox" name="onelogin_saml_advanced_settings_use_proxy_vars" id="onelogin_saml_advanced_settings_use_proxy_vars"
 		  '.($value ? 'checked="checked"' : '').'>'.
-          '<p class="description">'.__('If your Wordpress instance is under a proxy or load balancer and you received SAML validation errors becase the response was received at wrong destionation which included wrong protocol or port, enable this flag and Proxy vars HTTP_X_FORWARDED_HOST, HTTP_X_FORWARDED_PROTO and HTTP_X_FORWARDED_PORT will be read.', 'onelogin-saml-sso').'</p>';
+          '<p class="description">'.__('Only enable this behind a proxy or load balancer that overwrites the X-Forwarded-Host, X-Forwarded-Proto and X-Forwarded-Port headers. The host, protocol and port used to check where a SAML message was sent come from the site URL, unless "Set Base URL" is set, so this flag is rarely needed.', 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_string_onelogin_saml_advanced_settings_set_baseurl($network = false)
@@ -779,6 +779,18 @@ function onelogin_saml_security_notices()
     }
     if (get_site_option('onelogin_saml_db_version') !== ONELOGIN_SAML_DB_VERSION) {
         echo '<div class="notice notice-error"><p>' . esc_html__('OneLogin SAML SSO: the database table of processed SAML assertions could not be created, so SAML logins are refused. Check that the database user can create tables, then reload this page.', 'onelogin-saml-sso') . '</p></div>';
+    }
+}
+
+/**
+ * Give new installs a unique SP entity ID (the metadata URL) instead of the shared
+ * 'php-saml'. Existing installs keep theirs, because their IdP is configured for it.
+ */
+function onelogin_saml_default_entity_id()
+{
+    if (false === get_option('onelogin_saml_advanced_settings_sp_entity_id') && false === get_option('onelogin_saml_idp_entityid')) {
+        $login_url = wp_login_url();
+        add_option('onelogin_saml_advanced_settings_sp_entity_id', $login_url . (strpos($login_url, '?') === false ? '?' : '&') . 'saml_metadata');
     }
 }
 

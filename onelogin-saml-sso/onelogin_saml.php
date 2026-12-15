@@ -64,6 +64,7 @@ add_action( 'init', 'saml_load_translations');
 // add menu option for configuration
 add_action('admin_menu', 'onelogin_saml_configuration');
 add_action('admin_notices', 'onelogin_saml_security_notices');
+add_action('admin_init', 'onelogin_saml_default_entity_id');
 
 // Check if exists SAML Messages
 add_action('init', 'saml_checker', 1);

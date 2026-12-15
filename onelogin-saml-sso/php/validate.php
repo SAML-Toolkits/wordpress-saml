@@ -31,6 +31,10 @@ echo '<h1>'.__('OneLogin SSO/SAML Settings validation', 'onelogin-saml-sso').'</
 echo __('Debug mode', 'onelogin-saml-sso').' '. ($settings['debug']?'<strong>on</strong>. '.__("In production turn it off", 'onelogin-saml-sso'):'<strong>off</strong>').'<br>';
 echo __('Strict mode', 'onelogin-saml-sso').' '. ($settings['strict']?'<strong>on</strong>':'<strong>off</strong>. '.__("In production we recommend to turn it on.", 'onelogin-saml-sso')).'<br>';
 
+if ($settings['sp']['entityId'] === 'php-saml') {
+	echo '<p style="color:red">'.esc_html__("The SP entity ID is the shared default 'php-saml'. Set a unique value and update the IdP.", 'onelogin-saml-sso').'</p>';
+}
+
 $spPrivatekey = $settings['sp']['privateKey'];
 $spCert = $settings['sp']['x509cert'];
 

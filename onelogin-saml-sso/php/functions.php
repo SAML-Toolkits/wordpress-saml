@@ -385,6 +385,40 @@ function saml_ascii_lower($value) {
 	return strtr((string) $value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
 }
 
+/** scheme://host[:port]/path of a URL, lower-cased scheme and host, default port and query dropped. */
+function saml_endpoint_key($url)
+{
+	$p = wp_parse_url((string) $url);
+	if (empty($p['host'])) {
+		return '';
+	}
+	$scheme = isset($p['scheme']) ? strtolower($p['scheme']) : 'https';
+	$port = (isset($p['port']) && !(($scheme === 'https' && (int) $p['port'] === 443) || ($scheme === 'http' && (int) $p['port'] === 80))) ? ':' . $p['port'] : '';
+	return $scheme . '://' . strtolower($p['host']) . $port . untrailingslashit(isset($p['path']) ? $p['path'] : '');
+}
+
+/** Whether the Destination and a Recipient of the last SAML Response are this site's ACS URL. */
+function saml_response_addressed_to_acs($auth)
+{
+	$sp = $auth->getSettings()->getSPData();
+	$acs = saml_endpoint_key($sp['assertionConsumerService']['url']);
+	$dom = new DOMDocument();
+	$xml = $auth->getLastResponseXML();
+	if ($acs === '' || !is_string($xml) || !@$dom->loadXML($xml, LIBXML_NONET)) {
+		return false;
+	}
+	if ($dom->documentElement->hasAttribute('Destination') && saml_endpoint_key($dom->documentElement->getAttribute('Destination')) !== $acs) {
+		return false;
+	}
+	$recipients = array();
+	foreach ($dom->getElementsByTagNameNS('urn:oasis:names:tc:SAML:2.0:assertion', 'SubjectConfirmationData') as $data) {
+		if ($data->hasAttribute('Recipient')) {
+			$recipients[] = saml_endpoint_key($data->getAttribute('Recipient'));
+		}
+	}
+	return empty($recipients) || in_array($acs, $recipients, true);
+}
+
 if (!defined('ONELOGIN_SAML_DB_VERSION')) {
 	define('ONELOGIN_SAML_DB_VERSION', '1');
 }
@@ -532,6 +566,11 @@ function saml_acs() {
 		}
 
 		saml_render_acs_error($errors);
+	}
+
+	// The toolkit compares URL prefixes: require the configured ACS URL itself.
+	if ($auth->getSettings()->isStrict() && !saml_response_addressed_to_acs($auth)) {
+		saml_render_acs_error(array('invalid_response'));
 	}
 
 	// Accept each assertion only once: its ID is recorded in the plugin's table, and an ID

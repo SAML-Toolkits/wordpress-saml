@@ -130,3 +130,15 @@ $set_base_url = get_option('onelogin_saml_advanced_settings_set_baseurl');
 if (!empty($set_base_url)) {
     Utils::setBaseURL($set_base_url);
 }
+
+if (empty($set_base_url)) {
+    // Use the site URL for the Destination and Recipient checks (static values set here
+    // take precedence in Utils::getRawHost(), getSelfProtocol() and getSelfPort()).
+    $login_url_parts = wp_parse_url(wp_login_url());
+    if (!empty($login_url_parts['host'])) {
+        $scheme = isset($login_url_parts['scheme']) ? $login_url_parts['scheme'] : (is_ssl() ? 'https' : 'http');
+        Utils::setSelfProtocol($scheme);
+        Utils::setSelfHost($login_url_parts['host']);
+        Utils::setSelfPort(isset($login_url_parts['port']) ? $login_url_parts['port'] : ($scheme === 'https' ? 443 : 80));
+    }
+}
