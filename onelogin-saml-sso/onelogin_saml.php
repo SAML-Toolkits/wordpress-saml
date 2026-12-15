@@ -66,6 +66,11 @@ if (is_multisite()) {
 	add_action('network_admin_edit_network_saml_enabler', 'onelogin_saml_configuration_multisite_enabler');
 }
 
+// Sessions created before this time may still keep their logout data in cookies.
+if (false === get_option('onelogin_saml_slo_data_since')) {
+	add_option('onelogin_saml_slo_data_since', time());
+}
+
 if (!is_saml_enabled()) {
 	return;
 }

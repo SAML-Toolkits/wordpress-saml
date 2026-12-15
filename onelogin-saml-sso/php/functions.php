@@ -233,21 +233,31 @@ function saml_slo() {
 			$nameIdNameQualifier = null;
 			$nameIdSPNameQualifier = null;
 
-			if (isset($_COOKIE[SAML_NAMEID_COOKIE])) {
-				$nameId = sanitize_text_field($_COOKIE[SAML_NAMEID_COOKIE]);
+			$slo_data = saml_get_session_slo_data();
+			if (!empty($slo_data)) {
+				$nameId = $slo_data['nameId'];
+				$sessionIndex = $slo_data['sessionIndex'];
+				$nameIdFormat = $slo_data['nameIdFormat'];
+				$nameIdNameQualifier = $slo_data['nameIdNameQualifier'];
+				$nameIdSPNameQualifier = $slo_data['nameIdSPNameQualifier'];
+			} else if (saml_session_predates_slo_data()) {
+				// Sessions created before 3.8.0 kept these in cookies. Remove in 3.9.
+				if (isset($_COOKIE[SAML_NAMEID_COOKIE])) {
+					$nameId = sanitize_text_field($_COOKIE[SAML_NAMEID_COOKIE]);
+				}
+				if (isset($_COOKIE[SAML_SESSIONINDEX_COOKIE])) {
+					$sessionIndex = sanitize_text_field($_COOKIE[SAML_SESSIONINDEX_COOKIE]);
+				}
+				if (isset($_COOKIE[SAML_NAMEID_FORMAT_COOKIE])) {
+					$nameIdFormat = sanitize_text_field($_COOKIE[SAML_NAMEID_FORMAT_COOKIE]);
+				}
+				if (isset($_COOKIE[SAML_NAMEID_NAME_QUALIFIER_COOKIE])) {
+					$nameIdNameQualifier = sanitize_text_field($_COOKIE[SAML_NAMEID_NAME_QUALIFIER_COOKIE]);
+				}
+				if (isset($_COOKIE[SAML_NAMEID_SP_NAME_QUALIFIER_COOKIE])) {
+					$nameIdSPNameQualifier = sanitize_text_field($_COOKIE[SAML_NAMEID_SP_NAME_QUALIFIER_COOKIE]);
+				}
 			}
-			if (isset($_COOKIE[SAML_SESSIONINDEX_COOKIE])) {
-				$sessionIndex = sanitize_text_field($_COOKIE[SAML_SESSIONINDEX_COOKIE]);
-			}
-			if (isset($_COOKIE[SAML_NAMEID_FORMAT_COOKIE])) {
-				$nameIdFormat = sanitize_text_field($_COOKIE[SAML_NAMEID_FORMAT_COOKIE]);
-			}
-			if (isset($_COOKIE[SAML_NAMEID_NAME_QUALIFIER_COOKIE])) {
-        		$nameIdNameQualifier = sanitize_text_field($_COOKIE[SAML_NAMEID_NAME_QUALIFIER_COOKIE]);
-    		}
-    		if (isset($_COOKIE[SAML_NAMEID_SP_NAME_QUALIFIER_COOKIE])) {
-        		$nameIdSPNameQualifier = sanitize_text_field($_COOKIE[SAML_NAMEID_SP_NAME_QUALIFIER_COOKIE]);
-    		}
 
 			$auth = initialize_saml();
 			if ($auth == false) {
@@ -310,6 +320,26 @@ function saml_refuse_password_authentication($user, $username, $password)
 		return $user;
 	}
 	return new WP_Error('onelogin_saml_local_login_disabled', __('Local login is disabled. Use SAML single sign-on.', 'onelogin-saml-sso'));
+}
+
+/** The SAML logout data stored with the current WordPress session at login. */
+function saml_get_session_slo_data()
+{
+	if (!is_user_logged_in()) {
+		return array();
+	}
+	$token = wp_get_session_token();
+	$session = $token ? WP_Session_Tokens::get_instance(get_current_user_id())->get($token) : null;
+	return (is_array($session) && isset($session['onelogin_saml'])) ? $session['onelogin_saml'] : array();
+}
+
+/** Whether the current session was created before the logout data moved to the server. */
+function saml_session_predates_slo_data()
+{
+	$since = (int) get_option('onelogin_saml_slo_data_since', 0);
+	$token = is_user_logged_in() ? wp_get_session_token() : '';
+	$session = $token ? WP_Session_Tokens::get_instance(get_current_user_id())->get($token) : null;
+	return $since > 0 && is_array($session) && isset($session['login']) && (int) $session['login'] < $since;
 }
 
 function saml_log_exception($context, $e)
@@ -653,15 +683,25 @@ function saml_acs() {
 		do_action( 'onelogin_saml_attrs', $attrs, wp_get_current_user(), get_current_user_id(), $newuser);
 		
 		$rememberme = (bool) get_option('onelogin_saml_rememberme', false);
+		// Keep NameID and SessionIndex with the WordPress session, server-side.
+		$slo_data = array(
+			'nameId' => $auth->getNameId(),
+			'sessionIndex' => $auth->getSessionIndex(),
+			'nameIdFormat' => $auth->getNameIdFormat(),
+			'nameIdNameQualifier' => $auth->getNameIdNameQualifier(),
+			'nameIdSPNameQualifier' => $auth->getNameIdSPNameQualifier(),
+		);
+		$attach = function ($session) use ($slo_data) {
+			$session['onelogin_saml'] = $slo_data;
+			return $session;
+		};
+		add_filter('attach_session_information', $attach);
 		wp_set_auth_cookie($user_id, $rememberme);
+		remove_filter('attach_session_information', $attach);
 
 		$secure = is_ssl();
+		// Only marks a SAML session; the logout data stays on the server.
 		setcookie(SAML_LOGIN_COOKIE, 1, time() + MONTH_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_NAMEID_COOKIE, (string) $auth->getNameId(), time() + MONTH_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_SESSIONINDEX_COOKIE, (string) $auth->getSessionIndex(), time() + MONTH_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_NAMEID_FORMAT_COOKIE, (string) $auth->getNameIdFormat(), time() + MONTH_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_NAMEID_NAME_QUALIFIER_COOKIE, (string) $auth->getNameIdNameQualifier(), time() + MONTH_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
-		setcookie(SAML_NAMEID_SP_NAME_QUALIFIER_COOKIE, (string) $auth->getNameIdSPNameQualifier(), time() + MONTH_IN_SECONDS, SITECOOKIEPATH, COOKIE_DOMAIN, $secure, true);
 	}
 
 	// Trigger the wp_login hook used by wp_signon()
