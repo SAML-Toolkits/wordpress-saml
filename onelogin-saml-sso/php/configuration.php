@@ -670,6 +670,13 @@ function plugin_section_text()
 {
 }
 
+function onelogin_saml_require_network_admin()
+{
+    if (!current_user_can('manage_network_options')) {
+        wp_die(esc_html__('Access Forbidden!', 'onelogin-saml-sso'), '', array('response' => 403));
+    }
+}
+
 function onelogin_saml_configuration_multisite()
 {
     add_menu_page(__("Network SAML Settings"), __("Network SAML Settings"), 'manage_options', 'network_saml_settings', 'load_saml_network_config_page');
@@ -745,6 +752,9 @@ function onelogin_saml_configuration_multisite_save()
 
 function onelogin_saml_configuration_multisite_injection()
 {
+    onelogin_saml_require_network_admin();
+    check_admin_referer('network_saml_injection_validate');
+
     $updated = false;
     if (!empty($_POST) && isset($_POST['inject_saml_in_site'])) {
         $fields = get_onelogin_saml_settings();
@@ -753,6 +763,9 @@ function onelogin_saml_configuration_multisite_injection()
             foreach (array_keys($fields) as $section) {
                 foreach (array_keys($fields[$section]) as $name) {
                     $name = sanitize_key($name);
+                    if ($name === 'onelogin_saml_enabled' && get_site_option($name) !== 'on') {
+                        continue; // enabling is the enabler's job: injection never turns SAML off
+                    }
                     update_blog_option($site_id, $name, get_site_option($name, ''));
                 }
             }
@@ -772,6 +785,9 @@ function onelogin_saml_configuration_multisite_injection()
 
 function onelogin_saml_configuration_multisite_enabler()
 {
+    onelogin_saml_require_network_admin();
+    check_admin_referer('network_saml_enabler_validate');
+
     $updated = false;
     if (!empty($_POST)) {
         $enable_on_sites = array();
@@ -786,7 +802,7 @@ function onelogin_saml_configuration_multisite_enabler()
             if (in_array($site->id, $enable_on_sites)) {
                 $value = "on";
             }
-            update_blog_option($site->id, 'onelogin_saml_enabled', $value);
+            update_blog_option($site->id, 'onelogin_saml_enabled', $value ? 'on' : '');
         }
         $updated = true;
     }
