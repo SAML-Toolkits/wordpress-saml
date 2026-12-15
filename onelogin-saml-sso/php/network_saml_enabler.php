@@ -5,7 +5,7 @@ if (!function_exists('add_action')) {
     exit;
 }
 
-if (!current_user_can('manage_options')) {
+if (!current_user_can('manage_network_options')) {
      header("HTTP/1.0 403 Forbidden");
      echo '<h1>'.__("Access Forbidden!", 'onelogin-saml-sso').'</h1>';
      exit();

@@ -679,10 +679,10 @@ function onelogin_saml_require_network_admin()
 
 function onelogin_saml_configuration_multisite()
 {
-    add_menu_page(__("Network SAML Settings"), __("Network SAML Settings"), 'manage_options', 'network_saml_settings', 'load_saml_network_config_page');
-    add_submenu_page('network_saml_settings', __("Network Global Settings"), __("Network Global Settings"), 'manage_options', 'network_saml_global_settings', 'load_saml_network_global_config_page');
-    add_submenu_page('network_saml_settings', __("Inject SAML Settings in sites"), __("Inject SAML Settings in sites"), 'manage_options', 'network_saml_injection', 'load_saml_network_injection');
-    add_submenu_page('network_saml_settings', __("Enable/Disable SAML on sites"), __("Enable/Disable SAML on sites"), 'manage_options', 'network_saml_enabler', 'load_saml_network_enabler');
+    add_menu_page(__("Network SAML Settings"), __("Network SAML Settings"), 'manage_network_options', 'network_saml_settings', 'load_saml_network_config_page');
+    add_submenu_page('network_saml_settings', __("Network Global Settings"), __("Network Global Settings"), 'manage_network_options', 'network_saml_global_settings', 'load_saml_network_global_config_page');
+    add_submenu_page('network_saml_settings', __("Inject SAML Settings in sites"), __("Inject SAML Settings in sites"), 'manage_network_options', 'network_saml_injection', 'load_saml_network_injection');
+    add_submenu_page('network_saml_settings', __("Enable/Disable SAML on sites"), __("Enable/Disable SAML on sites"), 'manage_network_options', 'network_saml_enabler', 'load_saml_network_enabler');
 }
 
 function load_saml_network_global_config_page()
@@ -707,6 +707,7 @@ function load_saml_network_enabler()
 
 function onelogin_saml_global_configuration_multisite_save()
 {
+    onelogin_saml_require_network_admin();
     check_admin_referer('network_saml_global_settings_validate'); // Nonce security check
 
     if (isset($_POST)) {
@@ -730,6 +731,7 @@ function onelogin_saml_global_configuration_multisite_save()
 
 function onelogin_saml_configuration_multisite_save()
 {
+    onelogin_saml_require_network_admin();
     check_admin_referer('network_saml_settings_validate'); // Nonce security check
 
     $fields = get_onelogin_saml_settings();
