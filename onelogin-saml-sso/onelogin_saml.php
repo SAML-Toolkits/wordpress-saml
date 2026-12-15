@@ -130,6 +130,10 @@ if (isset($_GET['saml_sso'])) {
 	}
 }
 
+if (get_option('onelogin_saml_forcelogin')) {
+	add_action('admin_init', 'saml_block_anonymous_ajax', 1);
+}
+
 add_action('register_form', 'saml_user_register', 1);
 
 

@@ -47,6 +47,28 @@ function may_disable_saml() {
 	return false;
 }
 
+/**
+ * With "Force SAML login" on, anonymous admin-ajax requests are refused
+ * unless their action is allow-listed with the onelogin_saml_public_ajax_actions filter.
+ */
+function saml_block_anonymous_ajax() {
+	if (!wp_doing_ajax() || is_user_logged_in()) {
+		return;
+	}
+	if (apply_filters('onelogin_disable_saml_sso', false)) {
+		return;
+	}
+	$action = isset($_REQUEST['action']) && is_string($_REQUEST['action']) ? sanitize_key(wp_unslash($_REQUEST['action'])) : '';
+	if ($action === '' && isset($_GET['wc-ajax']) && is_string($_GET['wc-ajax'])) {
+		$action = sanitize_key(wp_unslash($_GET['wc-ajax']));
+	}
+	$allowed = (array) apply_filters('onelogin_saml_public_ajax_actions', array());
+	if (in_array($action, $allowed, true)) {
+		return;
+	}
+	wp_send_json_error(array('message' => __('Authentication required.', 'onelogin-saml-sso')), 401);
+}
+
 function redirect_to_relaystate_if_trusted($url) {
 	$trusted = false;
 	$trustedDomainsOpt = get_option('onelogin_saml_trusted_url_domains', "");
@@ -148,6 +170,10 @@ function saml_user_register() {
 }
 
 function saml_sso() {
+	// AJAX endpoints outside admin-ajax.php (for example ?wc-ajax=) under force login.
+	if (get_option('onelogin_saml_forcelogin') && function_exists('wp_doing_ajax') && wp_doing_ajax() && !is_user_logged_in()) {
+		saml_block_anonymous_ajax();
+	}
 	if (may_disable_saml()) {
 		return true;
 	}
