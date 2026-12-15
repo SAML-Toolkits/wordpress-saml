@@ -44,6 +44,9 @@ if (false === defined('SAML_NAMEID_NAME_QUALIFIER_COOKIE')) {
 if (false === defined('SAML_NAMEID_SP_NAME_QUALIFIER_COOKIE')) {
 	define( 'SAML_NAMEID_SP_NAME_QUALIFIER_COOKIE', 'saml_nameid_name_sp_qualifier');
 }
+if (false === defined('SAML_REQUEST_ID_COOKIE')) {
+	define( 'SAML_REQUEST_ID_COOKIE', 'saml_request_id');
+}
 
 require_once plugin_dir_path(__FILE__)."php/functions.php";
 require_once plugin_dir_path(__FILE__)."php/configuration.php";

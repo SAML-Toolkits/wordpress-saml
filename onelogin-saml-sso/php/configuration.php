@@ -660,6 +660,13 @@ function plugin_setting_select_onelogin_saml_advanced_signaturealgorithm($networ
          '<p class="description">'.__("Algorithm that will be used on signing process").'</p>';
 }
 
+function plugin_setting_boolean_onelogin_saml_advanced_reject_unsolicited($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_advanced_reject_unsolicited') : get_option('onelogin_saml_advanced_reject_unsolicited');
+    echo '<input type="checkbox" name="onelogin_saml_advanced_reject_unsolicited" id="onelogin_saml_advanced_reject_unsolicited" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Reject a SAML Response that answers an AuthnRequest (InResponseTo) when this browser has no record of starting that request. IdP-initiated logins, which carry no InResponseTo, still work. Responses that answer another request this browser started are always rejected. Needs HTTPS, so the browser sends the request cookie back with the IdP\'s cross-site POST.', 'onelogin-saml-sso').'</p>';
+}
+
 function plugin_setting_select_onelogin_saml_advanced_digestalgorithm($network = false)
 {
     $digestalgorithm_value = $network ? get_site_option('onelogin_saml_advanced_digestalgorithm', XMLSecurityDSig::SHA256) : get_option('onelogin_saml_advanced_digestalgorithm', XMLSecurityDSig::SHA256);
@@ -1276,6 +1283,10 @@ function get_onelogin_saml_settings_advanced()
         'onelogin_saml_advanced_digestalgorithm' =>  array(
             __('Digest Algorithm', 'onelogin-saml-sso'),
             'select'
+        ),
+        'onelogin_saml_advanced_reject_unsolicited' =>  array(
+            __('Reject responses to requests this browser did not start', 'onelogin-saml-sso'),
+            'boolean'
         )
     );
 }

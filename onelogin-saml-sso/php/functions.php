@@ -193,16 +193,34 @@ function saml_sso() {
 		exit();
 	}
 
-	if (isset($_GET["target"])) {
-		$auth->login($_GET["target"]);
+	$return_to = null;
+	if (isset($_GET['target'])) {
+		$return_to = $_GET['target'];
 	} else if (isset($_GET['redirect_to'])) {
-		$auth->login($_GET['redirect_to']);
+		$return_to = $_GET['redirect_to'];
 	} else if (isset($_SERVER['REQUEST_URI']) && !isset($_GET['saml_sso'])) {
-		$auth->login(sanitize_text_field( $_SERVER['REQUEST_URI']));
-	} else {
-		$auth->login();
+		$return_to = sanitize_text_field($_SERVER['REQUEST_URI']);
 	}
+
+	// Remember the AuthnRequest ID in this browser so the ACS can check InResponseTo.
+	$sso_url = $auth->login($return_to, array(), false, false, true);
+	saml_set_request_id_cookie($auth->getLastRequestID(), time() + 10 * MINUTE_IN_SECONDS);
+	wp_redirect($sso_url);
 	exit();
+}
+
+function saml_set_request_id_cookie($value, $expires)
+{
+	$secure = is_ssl();
+	setcookie(SAML_REQUEST_ID_COOKIE, (string) $value, array(
+		'expires' => $expires,
+		'path' => SITECOOKIEPATH,
+		'domain' => COOKIE_DOMAIN,
+		'secure' => $secure,
+		'httponly' => true,
+		// The IdP posts the response cross-site; SameSite=None requires Secure.
+		'samesite' => $secure ? 'None' : 'Lax',
+	));
 }
 
 function saml_slo() {
@@ -378,8 +396,15 @@ function saml_acs() {
 		exit();
 	}
 
+	// The AuthnRequest ID this browser sent, if any (IdP-initiated logins have none).
+	$request_id = isset($_COOKIE[SAML_REQUEST_ID_COOKIE]) ? sanitize_text_field(wp_unslash($_COOKIE[SAML_REQUEST_ID_COOKIE])) : null;
+	if ($request_id === '') {
+		$request_id = null;
+	}
+	saml_set_request_id_cookie('', time() - 3600);
+
 	try {
-		$auth->processResponse();
+		$auth->processResponse($request_id);
 		$errors = $auth->getErrors();
 	} catch (\Throwable $e) {
 		saml_log_exception('acs', $e);

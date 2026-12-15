@@ -113,6 +113,7 @@ $settings = array(
         // SHA-256 unless the administrator chose another algorithm.
         'signatureAlgorithm' => get_option('onelogin_saml_advanced_signaturealgorithm', XMLSecurityKey::RSA_SHA256) ?: XMLSecurityKey::RSA_SHA256,
         'digestAlgorithm' => get_option('onelogin_saml_advanced_digestalgorithm', XMLSecurityDSig::SHA256) ?: XMLSecurityDSig::SHA256,
+        'rejectUnsolicitedResponsesWithInResponseTo' => (bool) get_option('onelogin_saml_advanced_reject_unsolicited', false),
         // php-saml 4.6 refuses RSA 1.5 key transport by default. The plugin keeps RSA 1.5
         // and AES-CBC/3DES accepted, as in 3.7.1, until the administrator turns them off.
         'allowRSA15KeyTransport' => (bool) get_option('onelogin_saml_advanced_accept_rsa15_key_transport', 'on'),
