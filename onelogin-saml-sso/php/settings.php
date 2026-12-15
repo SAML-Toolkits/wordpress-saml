@@ -34,7 +34,7 @@ $posible_requestedauthncontext_values = array(
 
 
 $opt['strict'] = get_option('onelogin_saml_advanced_settings_strict_mode', 'on');
-$opt['debug'] = get_option('onelogin_saml_advanced_settings_debug', 'on');
+$opt['debug'] = get_option('onelogin_saml_advanced_settings_debug', '');
 $opt['sp_entity_id'] = get_option('onelogin_saml_advanced_settings_sp_entity_id', 'php-saml');
 
 $opt['nameIdEncrypted'] = get_option('onelogin_saml_advanced_settings_nameid_encrypted', false);

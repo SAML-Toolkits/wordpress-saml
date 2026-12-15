@@ -437,7 +437,8 @@ function plugin_setting_boolean_onelogin_saml_advanced_settings_debug($network =
 
 function plugin_setting_boolean_onelogin_saml_advanced_settings_strict_mode($network = false)
 {
-    $value = $network ? get_site_option('onelogin_saml_advanced_settings_strict_mode') : get_option('onelogin_saml_advanced_settings_strict_mode');
+    // Unset means on (php/settings.php), so an unchanged form must not turn strict mode off.
+    $value = $network ? get_site_option('onelogin_saml_advanced_settings_strict_mode', 'on') : get_option('onelogin_saml_advanced_settings_strict_mode', 'on');
     echo '<input type="checkbox" name="onelogin_saml_advanced_settings_strict_mode" id="onelogin_saml_advanced_settings_strict_mode"
 		  '.($value ? 'checked="checked"' : '').'>'.
           '<p class="description">'.__("If Strict Mode is enabled, WordPress will reject unsigned or unencrypted messages if it expects them signed or encrypted.
@@ -740,6 +741,7 @@ function onelogin_saml_default_on_options()
 {
     return array(
         'onelogin_saml_reject_normalized_identifiers',
+        'onelogin_saml_advanced_settings_strict_mode',
         'onelogin_saml_advanced_accept_cbc_encryption',
         'onelogin_saml_advanced_accept_rsa15_key_transport',
     );
@@ -754,6 +756,20 @@ function onelogin_saml_site_default_options()
     return array(
         'onelogin_saml_reset_local_credentials_on_link',
     );
+}
+
+/** Warn administrators when strict mode is off or debug mode is on. */
+function onelogin_saml_security_notices()
+{
+    if (!current_user_can('manage_options') || !is_saml_enabled()) {
+        return;
+    }
+    if (!get_option('onelogin_saml_advanced_settings_strict_mode', 'on')) {
+        echo '<div class="notice notice-warning"><p>' . esc_html__('OneLogin SAML SSO: strict mode is off, so SAML responses are accepted without checking audience, destination and expiry.', 'onelogin-saml-sso') . '</p></div>';
+    }
+    if (get_option('onelogin_saml_advanced_settings_debug', '')) {
+        echo '<div class="notice notice-warning"><p>' . esc_html__('OneLogin SAML SSO: debug mode is on and shows SAML validation details to visitors. Turn it off in production.', 'onelogin-saml-sso') . '</p></div>';
+    }
 }
 
 function onelogin_saml_require_network_admin()
