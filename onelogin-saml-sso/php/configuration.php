@@ -19,6 +19,16 @@ function sanitize_array_int($integers)
     return $sanitized_array;
 }
 
+/**
+ * The main site's SAML settings can sign in super admins: on a network, only network
+ * administrators change them, unless the network trusts site-level settings.
+ */
+function onelogin_saml_settings_capability()
+{
+    return (is_multisite() && is_main_site() && !get_site_option('onelogin_network_saml_trust_site_settings', false)) ? 'manage_network_options' : 'manage_options';
+}
+add_filter('option_page_capability_onelogin_saml_configuration', 'onelogin_saml_settings_capability');
+
 function onelogin_saml_configuration_render()
 {
     $title = __("SSO/SAML Settings", 'onelogin-saml-sso');
@@ -49,7 +59,7 @@ function onelogin_saml_configuration_render()
 
 function onelogin_saml_configuration()
 {
-    $current_screen = add_submenu_page('options-general.php', 'SSO/SAML Settings', 'SSO/SAML Settings', 'manage_options', 'onelogin_saml_configuration', 'onelogin_saml_configuration_render');
+    $current_screen = add_submenu_page('options-general.php', 'SSO/SAML Settings', 'SSO/SAML Settings', onelogin_saml_settings_capability(), 'onelogin_saml_configuration', 'onelogin_saml_configuration_render');
 
     $helpText = '<p>' . __('This plugin provides single sign-on via SAML and gives users one-click access to their WordPress accounts from identity providers like OneLogin', 'onelogin-saml-sso') . '</p>' .
         '<p><strong>' . __('For more information', 'onelogin-saml-sso') . '</strong> '.__("access to the", 'onelogin-saml-sso').' <a href="https://onelogin.zendesk.com/hc/en-us/articles/201173454-Configuring-SAML-for-WordPress" target="_blank">'.__("Plugin Info", 'onelogin-saml-sso').'</a> ' .
@@ -735,6 +745,9 @@ function onelogin_saml_global_configuration_multisite_save()
             $global_jit = false;
         }
         update_site_option("onelogin_network_saml_global_jit", $global_jit);
+
+        $trust = isset($_POST['trust_site_settings']) && $_POST['trust_site_settings'] === 'on';
+        update_site_option('onelogin_network_saml_trust_site_settings', $trust);
     }
 
     wp_redirect(add_query_arg(

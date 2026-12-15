@@ -486,6 +486,28 @@ function saml_acs() {
 
 	do_action('onelogin_saml_attrs_pre_setup_user', $attrs);
 
+	if ($user_id && is_multisite() && is_user_spammy(get_userdata($user_id))) {
+		echo esc_html__("This account can't sign in.", 'onelogin-saml-sso');
+		exit();
+	}
+
+	// A site's own SAML settings must not sign in super admins or users of other sites,
+	// unless the network administrator trusts site-level settings.
+	if ($user_id && is_multisite() && !get_site_option('onelogin_network_saml_trust_site_settings', false)) {
+		if (is_super_admin($user_id) && !is_main_site()) {
+			echo esc_html__("This account can't sign in through this site's SAML settings.", 'onelogin-saml-sso');
+			exit();
+		}
+		if (!is_user_member_of_blog($user_id) && !get_site_option('onelogin_network_saml_global_jit')) {
+			echo esc_html__('This account is not a member of this site.', 'onelogin-saml-sso');
+			exit();
+		}
+		if (!is_main_site() && saml_user_administers_another_site($user_id)) {
+			echo esc_html__("This account can't sign in through this site's SAML settings.", 'onelogin-saml-sso');
+			exit();
+		}
+	}
+
 	if ($user_id) {
 		if (is_multisite()) {
 			if (get_site_option('onelogin_network_saml_global_jit')) {
@@ -505,6 +527,10 @@ function saml_acs() {
 
 		if (get_option('onelogin_saml_updateuser')) {
 			$userdata['ID'] = $user_id;
+			// The email is shared by the whole network: a site's own settings change it only for users of that site alone.
+			if (is_multisite() && !is_main_site() && !get_site_option('onelogin_network_saml_trust_site_settings', false) && count(get_blogs_of_user($user_id)) > 1) {
+				unset($userdata['user_email']);
+			}
 			unset($userdata['$user_pass']);
 
 			$roles = [];
@@ -715,6 +741,23 @@ function is_saml_enabled() {
 		$saml_enabled = $saml_enabled == 'on'? true : false;
 	}
 	return $saml_enabled;
+}
+
+/** Whether the user can manage a site of the network other than the current one. */
+function saml_user_administers_another_site($user_id)
+{
+	foreach (array_keys(get_blogs_of_user($user_id)) as $blog_id) {
+		if ((int) $blog_id === (int) get_current_blog_id()) {
+			continue;
+		}
+		switch_to_blog($blog_id);
+		$can = user_can($user_id, 'manage_options');
+		restore_current_blog();
+		if ($can) {
+			return true;
+		}
+	}
+	return false;
 }
 
 function enroll_user_on_sites($user_id, $roles) {
