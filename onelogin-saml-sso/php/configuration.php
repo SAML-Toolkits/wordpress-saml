@@ -227,6 +227,13 @@ function plugin_setting_boolean_onelogin_saml_prevent_accents($network = false)
           '<p class="description">'.__('Prevent accents in emails. sanitize_email in WP versions older than 6.6 will stripe accents, what could be used maliciously to try to impersonate accounts when the email is the SAML identifier. In addition some DB are by default accent-insensitive and could treat accented and non-accented emails as equivalent. When this option is enabled, SAML Responses containing emails with accents will be rejected', 'onelogin-saml-sso').'</p>';
 }
 
+function plugin_setting_boolean_onelogin_saml_reject_normalized_identifiers($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_reject_normalized_identifiers', 'on') : get_option('onelogin_saml_reject_normalized_identifiers', 'on');
+    echo '<input type="checkbox" name="onelogin_saml_reject_normalized_identifiers" id="onelogin_saml_reject_normalized_identifiers" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Reject the login when WordPress would have to change the username or email sent by the IdP (for example by removing tags, accents or symbols). With the "username" account matcher, the username must be a valid WordPress login: letters a-z in any case, digits, spaces and . _ - @. When off, the changed value is used to find the account.', 'onelogin-saml-sso').'</p>';
+}
+
 function plugin_setting_textarea_onelogin_saml_trusted_url_domains($network = false)
 {
     echo '<textarea name="onelogin_saml_trusted_url_domains" id="onelogin_saml_trusted_url_domains" style="width:600px; height:220px; font-size:12px; font-family:courier,arial,sans-serif;">';
@@ -670,6 +677,17 @@ function plugin_section_text()
 {
 }
 
+/**
+ * Boolean options that are on while they have never been saved. Network injection copies
+ * them as on when the network value was never saved, instead of turning them off.
+ */
+function onelogin_saml_default_on_options()
+{
+    return array(
+        'onelogin_saml_reject_normalized_identifiers',
+    );
+}
+
 function onelogin_saml_require_network_admin()
 {
     if (!current_user_can('manage_network_options')) {
@@ -768,7 +786,8 @@ function onelogin_saml_configuration_multisite_injection()
                     if ($name === 'onelogin_saml_enabled' && get_site_option($name) !== 'on') {
                         continue; // enabling is the enabler's job: injection never turns SAML off
                     }
-                    update_blog_option($site_id, $name, get_site_option($name, ''));
+                    $default = in_array($name, onelogin_saml_default_on_options(), true) ? 'on' : '';
+                    update_blog_option($site_id, $name, get_site_option($name, $default));
                 }
             }
         }
@@ -931,6 +950,10 @@ function get_onelogin_saml_settings_options()
         ),
         'onelogin_saml_prevent_accents' =>  array(
             __('Prevent Accents', 'onelogin-saml-sso'),
+            'boolean'
+        ),
+        'onelogin_saml_reject_normalized_identifiers' => array(
+            __('Reject altered usernames and emails', 'onelogin-saml-sso'),
             'boolean'
         ),
         'onelogin_saml_trusted_url_domains' => array(

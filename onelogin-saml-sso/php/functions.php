@@ -280,6 +280,11 @@ function saml_role_order_compare($role1, $role2) {
 	else return 0;
 }
 
+// Lower-cases A-Z only, so every other character must match exactly.
+function saml_ascii_lower($value) {
+	return strtr((string) $value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
+}
+
 function saml_acs() {
 	if (may_disable_saml()) {
 		return true;
@@ -359,8 +364,23 @@ function saml_acs() {
 		}
 	}
 
-	$username = sanitize_user($username);
-	$email = sanitize_email($email);
+	// Never match an account through a value that sanitising changed.
+	$raw_username = trim((string) $username);
+	$raw_email = trim((string) $email);
+	$username = sanitize_user($raw_username);
+	$email = sanitize_email($raw_email);
+	// WordPress stores logins in their strict form, so with the username matcher any other value
+	// could only find an account through an equivalent one.
+	$matcher_option = get_option('onelogin_saml_account_matcher');
+	if (empty($matcher_option) || $matcher_option == 'username') {
+		$username = sanitize_user($raw_username, true);
+	}
+
+	// Only the case of A-Z may differ (multisite stores usernames in lower case).
+	if (get_option('onelogin_saml_reject_normalized_identifiers', 'on') && (saml_ascii_lower($username) !== saml_ascii_lower($raw_username) || $email !== $raw_email)) {
+		echo esc_html__("The username or email sent by the IdP contains characters that WordPress does not allow, so the login was rejected.", 'onelogin-saml-sso');
+		exit();
+	}
 
 	if (empty($username)) {
 		echo __("The username could not be retrieved from the IdP and is required");
@@ -375,8 +395,8 @@ function saml_acs() {
 	} else {
 		$userdata = array();
 
-		$userdata['user_login'] = wp_unslash($username);
-		$userdata['user_email'] = wp_unslash($email);
+		$userdata['user_login'] = $username;
+		$userdata['user_email'] = $email;
 	}
 
 	if (!empty($attrs)) {
@@ -452,6 +472,16 @@ function saml_acs() {
 	} else {
 		$matcherValue = $userdata['user_email'];
 		$user_id = email_exists($matcherValue);
+	}
+
+	// The database lookup ignores case and some characters: require the same value, ASCII case aside.
+	if ($user_id) {
+		$matched_user = get_userdata($user_id);
+		$stored = $matched_user ? ((empty($matcher) || $matcher == 'username') ? $matched_user->user_login : $matched_user->user_email) : '';
+		if (saml_ascii_lower($stored) !== saml_ascii_lower($matcherValue)) {
+			echo esc_html__("The username or email sent by the IdP contains characters that WordPress does not allow, so the login was rejected.", 'onelogin-saml-sso');
+			exit();
+		}
 	}
 
 	do_action('onelogin_saml_attrs_pre_setup_user', $attrs);
