@@ -340,7 +340,7 @@ function saml_acs() {
 	if (!empty($errors)) {
 		// Don't raise an error on passive mode
 		$errorReason = (string) $auth->getLastErrorReason();
-		if (strpos($errorReason, 'Responder') != false && strpos($errorReason, 'Passive') !== false ) {
+		if (strpos($errorReason, 'Responder') !== false && strpos($errorReason, 'Passive') !== false ) {
 			$relayState = esc_url_raw( $_REQUEST['RelayState'], ['https','http']);
 
 			if (empty($relayState)) {
@@ -496,6 +496,7 @@ function saml_acs() {
 		}
 	}
 
+	$enroll_roles = !empty($userdata['roles']) ? $userdata['roles'] : array(get_option('default_role'));
 	$matcher = get_option('onelogin_saml_account_matcher');
 	$newuser = false;
 
@@ -544,12 +545,12 @@ function saml_acs() {
 	if ($user_id) {
 		if (is_multisite()) {
 			if (get_site_option('onelogin_network_saml_global_jit')) {
-				enroll_user_on_sites($user_id, $userdata['roles']);
+				enroll_user_on_sites($user_id, $enroll_roles);
 			} else if (!is_user_member_of_blog($user_id)) {
 				if (get_option('onelogin_saml_autocreate')) {
 					//Exist's but is not user to the current blog id
 					$blog_id = get_current_blog_id();
-					enroll_user_on_blogs($blog_id, $user_id, $userdata['roles']);
+					enroll_user_on_blogs($blog_id, $user_id, $enroll_roles);
 				} else {
 					$user_id = null;
 					echo __("User provided by the IdP "). ' "'. esc_attr($matcherValue). '" '. __("does not exist in this wordpress site and auto-provisioning is disabled.");
@@ -578,7 +579,7 @@ function saml_acs() {
 			}
 
 			$user_id = wp_update_user($userdata);
-			if (isset($user_id) && !empty($roles)) {
+			if (!is_a($user_id, 'WP_Error') && !empty($roles)) {
 				update_user_role($user_id, $roles);
 			}
 		}
@@ -595,16 +596,20 @@ function saml_acs() {
 		}
 		$userdata['role'] = array_shift($userdata['roles']);
 		$roles = $userdata['roles'];
+		$enroll_roles = array_values(array_filter(array_merge(array($userdata['role']), $roles)));
+		if (empty($enroll_roles)) {
+			$enroll_roles = array(get_option('default_role'));
+		}
 		unset($userdata['roles']);
 		$userdata['user_pass'] = wp_generate_password();
 		$user_id = wp_insert_user($userdata);
 		if ($user_id && !is_a($user_id, 'WP_Error')) {
 			if (is_multisite()) {
 				if (get_site_option('onelogin_network_saml_global_jit')) {
-					enroll_user_on_sites($user_id, $userdata['roles']);
+					enroll_user_on_sites($user_id, $enroll_roles);
 				} else {
 					$blog_id = get_current_blog_id();
-					enroll_user_on_blogs($blog_id, $user_id, $userdata['roles']);
+					enroll_user_on_blogs($blog_id, $user_id, $enroll_roles);
 				}
 			} else if (!empty($roles)) {
 				add_roles_to_user($user_id, $roles);

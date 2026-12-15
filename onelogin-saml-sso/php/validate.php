@@ -36,8 +36,8 @@ if (strpos(wp_normalize_path((string) $xmlseclibs_file), wp_normalize_path(dirna
 	echo '<p style="color:red">' . esc_html(sprintf(__('Another plugin loaded its own xmlseclibs (%s) before this one; the encryption options may not apply.', 'onelogin-saml-sso'), $xmlseclibs_file)) . '</p>';
 }
 
-$spPrivatekey = $settings['sp']['x509cert'];
-$spCert = $settings['sp']['privateKey'];
+$spPrivatekey = $settings['sp']['privateKey'];
+$spCert = $settings['sp']['x509cert'];
 
 try {
 	$samlSettings = new Settings($settings);
