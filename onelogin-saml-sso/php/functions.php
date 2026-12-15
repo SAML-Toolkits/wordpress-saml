@@ -72,7 +72,7 @@ function saml_block_anonymous_ajax() {
 function redirect_to_relaystate_if_trusted($url) {
 	$trusted = false;
 	$trustedDomainsOpt = get_option('onelogin_saml_trusted_url_domains', "");
-	$trustedDomains = explode(",", trim($trustedDomainsOpt));
+	$trustedDomains = array_filter(array_map('strtolower', preg_split('/[\s,]+/', (string) $trustedDomainsOpt)), 'strlen');
 	$trusted = !empty($trustedDomains) && checkIsExternalURLAllowed($url, $trustedDomains);
 
 	if (!$trusted) {
@@ -85,6 +85,10 @@ function redirect_to_relaystate_if_trusted($url) {
 
 function checkIsExternalURLAllowed($url, $trustedSites = [])
 {
+	if (!is_string($url) || $url === '') {
+		return false;
+	}
+
 	// If seems Relative URL, convert into absolute and validate it
 	if ($url[0] === '/') {
 		$url = WP_Http::make_absolute_url($url, home_url());
@@ -95,7 +99,7 @@ function checkIsExternalURLAllowed($url, $trustedSites = [])
 	}
 
 	$components = parse_url($url);
-	$hostname = $components['host'];
+	$hostname = strtolower($components['host']);
 
 	// check for userinfo
 	if ((isset($components['user'])
@@ -114,16 +118,14 @@ function checkIsExternalURLAllowed($url, $trustedSites = [])
 		|| ($components['scheme'] === 'https'
 		&& $components['port'] !== 443))
 	) {
-		if (in_array($hostname.':'.$components['port'], $trustedSites, true)) {
-			return true;
-		} else {
-
-		}
+		return in_array($hostname.':'.$components['port'], $trustedSites, true);
 	}
 
 	if (in_array($hostname, $trustedSites, true)) {
 		return true;
 	}
+
+	return false;
 }
 
 function saml_custom_login_footer() {
