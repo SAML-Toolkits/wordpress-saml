@@ -280,6 +280,26 @@ function saml_role_order_compare($role1, $role2) {
 	else return 0;
 }
 
+function saml_log_exception($context, $e)
+{
+	if (defined('WP_DEBUG_LOG') && WP_DEBUG_LOG) {
+		error_log('[onelogin-saml-sso] '.$context.': '.get_class($e).': '.$e->getMessage());
+	}
+}
+
+/**
+ * Prints the same page, with HTTP 200, for every rejected SAML Response.
+ */
+function saml_render_acs_error($errors)
+{
+	echo '<br>'.esc_html__('There was at least one error processing the SAML Response', 'onelogin-saml-sso').': ';
+	foreach ($errors as $error) {
+		echo esc_html($error).'<br>';
+	}
+	echo esc_html__('Contact the administrator', 'onelogin-saml-sso');
+	exit();
+}
+
 // Lower-cases A-Z only, so every other character must match exactly.
 function saml_ascii_lower($value) {
 	return strtr((string) $value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
@@ -296,12 +316,17 @@ function saml_acs() {
 		exit();
 	}
 
-	$auth->processResponse();
+	try {
+		$auth->processResponse();
+		$errors = $auth->getErrors();
+	} catch (\Throwable $e) {
+		saml_log_exception('acs', $e);
+		$errors = array('invalid_response');
+	}
 
-	$errors = $auth->getErrors();
 	if (!empty($errors)) {
 		// Don't raise an error on passive mode
-		$errorReason = $auth->getLastErrorReason();
+		$errorReason = (string) $auth->getLastErrorReason();
 		if (strpos($errorReason, 'Responder') != false && strpos($errorReason, 'Passive') !== false ) {
 			$relayState = esc_url_raw( $_REQUEST['RelayState'], ['https','http']);
 
@@ -319,12 +344,7 @@ function saml_acs() {
 			exit();
 		}
 
-		echo '<br>'.__("There was at least one error processing the SAML Response").': ';
-		foreach($errors as $error) {
-			echo esc_html($error).'<br>';
-		}
-		echo __("Contact the administrator");
-		exit();
+		saml_render_acs_error($errors);
 	}
 
 	$useFriendlyName = get_option('onelogin_saml_advanced_settings_use_friendlyname', false);
@@ -689,8 +709,15 @@ function saml_metadata() {
 	require_once plugin_dir_path(__FILE__).'_toolkit_loader.php';
 	require plugin_dir_path(__FILE__).'settings.php';
 
-	$samlSettings = new Settings($settings, true);
-	$metadata = $samlSettings->getSPMetadata();
+	try {
+		$samlSettings = new Settings($settings, true);
+		$metadata = $samlSettings->getSPMetadata();
+	} catch (\Throwable $e) {
+		saml_log_exception('metadata', $e);
+		status_header(500);
+		echo esc_html__('The SP metadata could not be generated. Check the plugin settings.', 'onelogin-saml-sso');
+		exit();
+	}
 
 	header('Content-Type: text/xml');
 	echo ent2ncr($metadata);
