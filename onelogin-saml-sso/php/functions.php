@@ -154,7 +154,9 @@ function saml_sso() {
 
 	if (is_user_logged_in()) {
 		$target = $_GET["target"] ?? $_GET['redirect_to'] ?? '';
-		if (!empty($target)) {
+		// Only the SSO endpoint and the login page redirect a signed-in user; other requests, logout included, go on.
+		$login_request = isset($_GET['saml_sso']) || (strpos($_SERVER['SCRIPT_NAME'], 'wp-login.php') !== false && (!isset($_REQUEST['action']) || $_REQUEST['action'] === 'login'));
+		if (!empty($target) && is_string($target) && $login_request) {
 			redirect_to_relaystate_if_trusted($target);
 		}
 		return true;

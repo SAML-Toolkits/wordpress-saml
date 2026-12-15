@@ -92,12 +92,15 @@ if (isset($_GET['saml_sso'])) {
 	add_action('init', 'saml_sso', 1);
 } else {
 	$execute_sso = false;
+	$is_wp_login_script = (strpos($_SERVER['SCRIPT_NAME'], 'wp-login.php') !== FALSE);
 	$saml_actions = isset($_GET['saml_metadata']) || (strpos($_SERVER['SCRIPT_NAME'], 'alternative_acs.php') !== FALSE);
 
-	$wp_login_page = (strpos($_SERVER['SCRIPT_NAME'], 'wp-login.php') !== FALSE) && $action == 'login' && !isset($_GET['loggedout']);
+	// "loggedout", "normal" and the password-reset actions only mean something on wp-login.php.
+	$logged_out_page = $is_wp_login_script && isset($_GET['loggedout']);
+	$wp_login_page = $is_wp_login_script && $action == 'login' && !$logged_out_page;
 
-	$want_to_local_login = isset($_GET['normal']) || (isset($_POST['log']) && isset($_POST['pwd']));
-	$want_to_reset = $action == 'lostpassword' || $action == 'rp' || $action == 'resetpass' || (isset($_GET['checkemail']) &&  $_GET['checkemail'] == 'confirm');
+	$want_to_local_login = $is_wp_login_script && (isset($_GET['normal']) || (isset($_POST['log']) && isset($_POST['pwd'])));
+	$want_to_reset = $is_wp_login_script && ($action == 'lostpassword' || $action == 'rp' || $action == 'resetpass' || (isset($_GET['checkemail']) && $_GET['checkemail'] == 'confirm'));
 
 	$local_wp_actions = $want_to_local_login || $want_to_reset;
 
@@ -105,7 +108,7 @@ if (isset($_GET['saml_sso'])) {
 	if (!$local_wp_actions) {
 		if ($wp_login_page) {
 			$execute_sso = True;
-		} else if (!$saml_actions && !isset($_GET['loggedout'])) {
+		} else if (!$saml_actions && !$logged_out_page) {
 			if (get_option('onelogin_saml_forcelogin')) {
 				add_action('init', 'saml_sso', 1);
 			}
