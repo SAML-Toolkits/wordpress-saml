@@ -1,9 +1,10 @@
 === OneLogin SAML SSO ===
 Contributors: onelogin
 Tags: sso, saml, single sign on, onelogin, okta, adfs, azure
-Requires at least: 2.1.2
+Requires at least: 5.6
 Tested up to: 7.1.4
-Stable tag: 3.7.1
+Requires PHP: 8.0
+Stable tag: 3.8.0
 
 This plugin provides single sign-on via SAML and gives users one-click access to their WordPress accounts from identity providers like OneLogin.
 
@@ -20,7 +21,87 @@ This SAML plugin eliminates passwords and allows you to authenticate WordPress u
 If you used this plugin before 2.2.0 with just-in-time provision active, Read: https://wpvulndb.com/vulnerabilities/8508
 To mitigate that bug, place the script at the root of wordpress and execute it (later remove it) https://gist.github.com/pitbulk/a8223c90a3534e9a7d5e0a93009a094f
 
+== Frequently Asked Questions ==
+
+= With "Force SAML login" on, a front-end feature that uses admin-ajax.php stopped working for visitors =
+
+Since 3.8.0, anonymous requests to `wp-admin/admin-ajax.php`, and to front-end AJAX endpoints such as WooCommerce's `?wc-ajax=`, are refused with HTTP 401 while "Force SAML login" is on. To allow a specific action for visitors who are not signed in, add it with the `onelogin_saml_public_ajax_actions` filter, for example in a must-use plugin:
+
+`add_filter('onelogin_saml_public_ajax_actions', function ($actions) { $actions[] = 'my_public_action'; return $actions; });`
+
+= "Prevent local login" is on and I am locked out =
+
+Since 3.8.0, "Prevent local login" refuses every login with a password: the login form, XML-RPC, application passwords and login forms of other plugins. If the IdP is unavailable, add `define('ONELOGIN_SAML_ALLOW_LOCAL_LOGIN', true);` to wp-config.php, log in with your password, and remove the line afterwards. To allow password logins for some accounts only, use the `onelogin_saml_allow_local_login` filter, which receives `false`, the user (or error) found so far and the username:
+
+`add_filter('onelogin_saml_allow_local_login', function ($allow, $user, $username) { return $username === 'breakglass'; }, 10, 3);`
+
+= Where should I keep the SP private key? =
+
+Either in the database (advanced settings) or as files. Files in the plugin's `php/certs/` folder must never be served by the web server: the folder ships an `.htaccess` that denies access on Apache 2.2 and 2.4, but nginx and some hosts ignore it (on nginx add `location ~* /onelogin-saml-sso/php/certs/ { deny all; }`). The settings validation page warns when the key can be downloaded. Better, keep the files outside the web root: add `define('ONELOGIN_CUSTOMPATH', '/path/outside/webroot/');` to wp-config.php (with the trailing slash) and put `sp.key` and `sp.crt` in `/path/outside/webroot/certs/`.
+
+= Does the alternative ACS endpoint work with a custom folder layout? =
+
+`alternative_acs.php` looks for `wp-load.php` in the folders above the plugin, so it works when the content folder is moved inside the WordPress folder. Installs where `wp-load.php` is not in a parent folder of the plugin (for example Bedrock, where WordPress lives in `web/wp/` and plugins in `web/app/plugins/`) should use the default ACS (`/wp-login.php?saml_acs`) instead.
+
+= Logging out asks "Do you really want to log out?" =
+
+Since 3.8.0, Single Log Out starts only from a WordPress logout link that carries its security nonce, such as the "Log Out" link of the admin bar. A bare `wp-login.php?action=logout` link shows the WordPress confirmation page first. For logouts started by the IdP, turn on "Reject Unsigned Messages" in the advanced settings (with strict mode on) and have the IdP sign its logout messages.
+
+= A SAML login is refused with "contains characters that WordPress does not allow" =
+
+Since 3.8.0, the username and email sent by the IdP must be values WordPress can store unchanged. With the "username" account matcher, the username must be a valid WordPress login: letters a-z in any case, digits, spaces and `. _ - @`. Have the IdP send the plain login (for example `user` instead of `DOMAIN\user`), or use the "email" account matcher. The changelog of 3.8.0 lists the rules.
+
 == Changelog ==
+
+= 3.8.0 =
+Security release: updating is recommended. Requires PHP 8.0 and WordPress 5.6. Read the behaviour changes and the new options before upgrading.
+
+* Update the bundled php-saml toolkit to 4.6.0 and xmlseclibs to 4.0.2, which adds phpseclib 3 to the bundled libraries. The toolkit now escapes the values it writes in SAML messages, so settings that were entered already XML-escaped (for example `&amp;` in an IdP URL) must be unescaped.
+* Security hardening of login, logout, multisite, network administration and settings handling.
+
+Behaviour changes
+
+* Each SAML assertion is accepted only once. The IDs of processed assertions are kept in a new database table, `onelogin_saml_assertions` (with the site's table prefix; one table for a whole network), for one hour, or until the assertion expires when it is valid for longer. An hourly WP-Cron task, and each SAML login, delete the older records. The table is created when the plugin is activated, or on the first admin page or SAML login after the update. While it cannot be created, SAML logins are refused and administrators see a notice. Deleting the plugin removes the table.
+* On multisite, a site's own SAML settings no longer sign in super admins (except on the main site) or enrol existing users who are not members of that site, unless global JIT or the new network option "Trust site-level SAML settings" is on.
+* "Prevent local login" applies to every password login (XML-RPC, application passwords and the login forms of other plugins) and turns application passwords off. See the FAQ.
+* With "Force SAML login" on, anonymous admin-ajax and front-end AJAX requests are refused unless their action is allowed with the `onelogin_saml_public_ajax_actions` filter. See the FAQ.
+* Single Log Out starts only from a WordPress logout link that carries its nonce; other logout links show the WordPress confirmation page.
+* SP-initiated Single Log Out ends the WordPress session before going to the IdP.
+* On multisite, the main site's SAML settings can be changed only by network administrators, unless "Trust site-level SAML settings" is on.
+* SAML logout messages are processed only when "Single Log Out" is enabled and an IdP SLO URL is set.
+* "Prevent change mail" and "Prevent change password" are enforced for non-administrators wherever the account can be changed. With the email account matcher, the email is locked the same way.
+* The Single Log Out data is kept with the WordPress session; only the `saml_login` cookie remains. SP-initiated logins set a short-lived `saml_request_id` cookie.
+* The address SAML messages must be sent to is taken from the site URL (or "Set Base URL"). New installs use the metadata URL as SP entity ID.
+* Signature and digest algorithms default to SHA-256, debug mode is off unless turned on, and the strict mode checkbox shows its real default (on). Administrators see a warning while strict mode is off or debug mode is on.
+
+How SAML users are matched to WordPress accounts
+
+Some users who could sign in with 3.7 are refused by 3.8.0. Check the usernames your IdP sends before upgrading. A refused login shows "The username or email sent by the IdP contains characters that WordPress does not allow, so the login was rejected."
+
+* With the "username" account matcher (the default), the username sent by the IdP must be a valid WordPress login: letters a-z in any case, digits, spaces and `. _ - @`. Usernames with other characters are refused, for example `DOMAIN\user`, `o'brien`, `user+tag` or `José`. Have the IdP send the plain login (`user` instead of `DOMAIN\user`), or use the "email" matcher.
+* With either matcher, the email must be an address WordPress keeps unchanged. With the "email" matcher, the username is used only to create new accounts and may contain other characters, but not HTML tags, accents, `%` codes or HTML entities.
+* An existing account is used only when its username (or its email, with the "email" matcher) is exactly the value sent by the IdP. Only the case of the letters A-Z may differ. This applies even when "Reject altered usernames and emails" is off.
+* On multisite, WordPress stores usernames in lower case, so an IdP username with capital letters still finds its account.
+* Spaces before or after the values are ignored.
+* Turning off "Reject altered usernames and emails" (on by default) brings back the earlier lookup by the value WordPress would store: for example `DOMAIN\user` finds the account `DOMAINuser` again. Turn it off only if users cannot choose or change their username at the IdP.
+
+New options
+
+* "Reject altered usernames and emails" (on), "Trust site-level SAML settings" (network, off), "Reset local password on first SAML login" (on when registration is open; also revokes application passwords and takes the IdP's email), "Block WordPress registration while SAML is enabled" (off).
+* Advanced: "Reject responses to requests this browser did not start" (off), "Accept AES-CBC and 3DES encrypted assertions" and "Accept RSA 1.5 key transport" (both on, as before).
+* Role mapping: "Reset role when no mapping matches" (off). A response without the role attribute leaves roles unchanged.
+
+Fixes
+
+* On multisite, users enrolled on a site through SAML keep their role, and "Trigger wp_login hook" and "Multiple role support" are read from each site's settings.
+* Role mappings ignore spaces around commas and compare values exactly.
+* "Trust URL domains on RelayState" accepts domains separated by commas, spaces or new lines.
+* After login, `redirect_to` in the RelayState is decoded once, and the home page is used when there is none.
+* The alternative ACS endpoint finds `wp-load.php` when the content folder is moved.
+* Malformed SAML messages and metadata problems show an error page instead of a PHP fatal error.
+* Every setting is sanitized by type when saved.
+* The validation page reports a private key stored in the database correctly and warns when the SP key file can be downloaded. The `php/certs` folder also denies access on Apache 2.4.
+* No PHP 8.1+ deprecation notices from the SAML session cookies.
 
 = 3.7.1 =
 
@@ -226,3 +307,8 @@ To mitigate that bug, place the script at the root of wordpress and execute it (
 
 = 1.0.0 =
  * First version.
+
+== Upgrade Notice ==
+
+= 3.8.0 =
+Security release. Requires PHP 8.0 and WordPress 5.6. Some usernames that 3.7 accepted, such as `DOMAIN\user`, are now refused: read "How SAML users are matched to WordPress accounts" in the changelog. Also changes login, logout and multisite behaviour and adds a database table: review the new options before upgrading.

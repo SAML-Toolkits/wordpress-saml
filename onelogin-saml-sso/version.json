@@ -6,7 +6,7 @@
     "plugin": {
         "app":      "wordpress",
         "name":     "onelogin-saml-sso",
-        "version":  "3.7.1",
-        "released": "31/10/2026"
+        "version":  "3.8.0",
+        "released": "22/12/2026"
     }
 }
