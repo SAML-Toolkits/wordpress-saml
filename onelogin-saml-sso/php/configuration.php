@@ -194,7 +194,7 @@ function plugin_setting_select_onelogin_saml_account_matcher($network = false)
 		  <option value="username" '.($value == 'username' ? 'selected="selected"' : '').'>'.__("Username", 'onelogin-saml-sso').'</option>
 		  <option value="email" '.($value == 'email' ? 'selected="selected"' : '').'>'.__("E-mail", 'onelogin-saml-sso').'</option>
 		</select>'.
-        '<p class="description">'.__('Select what field will be used in order to find the user account. If "email", the plugin will prevent the user from changing their email address in their user profile.', 'onelogin-saml-sso').'</p>';
+        '<p class="description">'.__('Select what field will be used in order to find the user account. If "email", users cannot change their email address in WordPress.', 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_boolean_onelogin_saml_trigger_login_hook($network = false)

@@ -597,7 +597,9 @@ function saml_acs() {
 				}
 			}
 
+			$GLOBALS['onelogin_saml_acs_updating_user'] = true;
 			$user_id = wp_update_user($userdata);
+			unset($GLOBALS['onelogin_saml_acs_updating_user']);
 			if (!is_a($user_id, 'WP_Error') && !empty($roles)) {
 				update_user_role($user_id, $roles);
 			}
@@ -927,11 +929,88 @@ class preventLocalChanges
 {
 	function __construct()
 	{
-		if (get_option('onelogin_saml_customize_action_prevent_change_mail', false)) {
+		if (!is_saml_enabled()) {
+			return;
+		}
+		if (self::email_locked()) {
 			add_action('admin_footer', array($this, 'disable_email'));
 		}
-		if (get_option('onelogin_saml_customize_action_prevent_change_password', false)) {
+		if (self::password_locked()) {
 			add_action('admin_footer', array($this, 'disable_password'));
+		}
+		if (self::email_locked() || self::password_locked()) {
+			add_filter('wp_pre_insert_user_data', array($this, 'enforce'), 10, 3);
+			add_action('user_profile_update_errors', array($this, 'explain'), 10, 3);
+			add_action('admin_init', array($this, 'no_email_confirmation'));
+			add_filter('send_email_change_email', array($this, 'no_email_change_notice'), 10, 2);
+			add_filter('send_password_change_email', array($this, 'no_password_change_notice'), 10, 2);
+		}
+	}
+
+	static function email_locked()
+	{
+		// Matching accounts by email implies the email must not change locally.
+		return get_option('onelogin_saml_customize_action_prevent_change_mail', false)
+			|| get_option('onelogin_saml_account_matcher') === 'email';
+	}
+
+	static function password_locked()
+	{
+		return (bool) get_option('onelogin_saml_customize_action_prevent_change_password', false);
+	}
+
+	// Revert email/password changes a non-admin makes to their own account,
+	// whatever the path (profile.php, REST API, email-change confirmation link).
+	function enforce($data, $update, $user_id)
+	{
+		if (!$update || !self::applies($user_id)) {
+			return $data;
+		}
+		$old = get_userdata($user_id);
+		if (!$old) {
+			return $data;
+		}
+		if (self::email_locked() && isset($data['user_email'])) {
+			$data['user_email'] = $old->user_email;
+		}
+		if (self::password_locked() && isset($data['user_pass'])) {
+			$data['user_pass'] = $old->user_pass;
+		}
+		return $data;
+	}
+
+	// True when the locks apply: a non-admin changing an account outside the ACS.
+	static function applies($user_id)
+	{
+		return $user_id && empty($GLOBALS['onelogin_saml_acs_updating_user']) && !current_user_can('manage_options')
+			&& !(defined('WP_CLI') && WP_CLI) && !wp_doing_cron();
+	}
+
+	// wp_update_user() decides to send these before enforce() reverts the change.
+	function no_email_change_notice($send, $user)
+	{
+		return (self::email_locked() && self::applies(isset($user['ID']) ? $user['ID'] : 0)) ? false : $send;
+	}
+
+	function no_password_change_notice($send, $user)
+	{
+		return (self::password_locked() && self::applies(isset($user['ID']) ? $user['ID'] : 0)) ? false : $send;
+	}
+
+	function explain($errors, $update, $user)
+	{
+		if (!$update || current_user_can('manage_options')) {
+			return;
+		}
+		if (self::password_locked() && !empty($user->user_pass)) {
+			$errors->add('onelogin_saml_password_locked', __('Your password is managed by your identity provider and cannot be changed here.', 'onelogin-saml-sso'));
+		}
+	}
+
+	function no_email_confirmation()
+	{
+		if (self::email_locked() && !current_user_can('manage_options')) {
+			remove_action('personal_options_update', 'send_confirmation_on_profile_email');
 		}
 	}
 
