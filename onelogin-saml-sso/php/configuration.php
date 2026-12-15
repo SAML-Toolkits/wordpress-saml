@@ -88,7 +88,11 @@ function onelogin_saml_configuration()
         foreach ($settings as $name => $data) {
             $description = $data[0];
             $type = $data[1];
-            register_setting($option_group, $name);
+            register_setting($option_group, $name, array(
+                'sanitize_callback' => function ($value) use ($name, $type) {
+                    return onelogin_saml_sanitize_option_value($name, $type, $value);
+                },
+            ));
             if ($section == 'role_mapping' && !in_array($name, $special_fields)) {
                 $role_value = str_replace('onelogin_saml_role_mapping_', '', $name);
                 add_settings_field($name, $description, "plugin_setting_".$type."_onelogin_saml_role_mapping", $option_group, 'role_mapping', $role_value);
@@ -765,6 +769,38 @@ function onelogin_saml_site_default_options()
     );
 }
 
+/**
+ * Sanitizes a setting value by its field type (see get_onelogin_saml_settings()).
+ */
+function onelogin_saml_sanitize_option_value($name, $type, $value, $network = false)
+{
+    $url_fields = array('onelogin_saml_idp_sso', 'onelogin_saml_idp_slo', 'onelogin_saml_advanced_settings_set_baseurl',
+        'onelogin_saml_customize_links_user_registration', 'onelogin_saml_customize_links_lost_password');
+    if ($type === 'boolean') {
+        return empty($value) ? '' : 'on';
+    }
+    if (is_array($value)) {
+        return array_map('sanitize_text_field', $value);
+    }
+    $value = is_string($value) ? $value : '';
+    if ($type === 'textarea') {
+        return sanitize_textarea_field($value);
+    }
+    if (in_array($name, $url_fields, true)) {
+        return esc_url_raw($value);
+    }
+    if ($name === 'onelogin_saml_role_mapping_multivalued_pattern') {
+        $value = trim($value);
+        if ($value !== '' && @preg_match($value, '') === false) {
+            add_settings_error($name, 'invalid_pattern', __('The role pattern is not a valid regular expression; the previous value was kept.', 'onelogin-saml-sso'));
+            return $network ? get_site_option($name, '') : get_option($name, '');
+        }
+        // A valid pattern is kept as typed: removing tags would change it. It is escaped on output.
+        return $value;
+    }
+    return sanitize_text_field($value);
+}
+
 /** Warn administrators when strict mode is off or debug mode is on. */
 function onelogin_saml_security_notices()
 {
@@ -864,8 +900,8 @@ function onelogin_saml_configuration_multisite_save()
     $fields = get_onelogin_saml_settings();
 
     foreach (array_keys($fields) as $section) {
-        foreach (array_keys($fields[$section]) as $name) {
-            update_site_option($name, wp_unslash($_POST[$name]));
+        foreach ($fields[$section] as $name => $data) {
+            update_site_option($name, onelogin_saml_sanitize_option_value($name, $data[1], isset($_POST[$name]) ? wp_unslash($_POST[$name]) : '', true));
         }
     }
 
