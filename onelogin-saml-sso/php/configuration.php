@@ -719,6 +719,13 @@ function plugin_section_advanced_settings_text()
     echo "<p>".__("Handle some other parameters related to customizations and security issues.<br>If signing/encryption is enabled, then x509 cert and private key for the SP must be provided. There are 2 ways:<br>
 		 1. Store them as files named sp.key and sp.crt on the 'certs' folder of the plugin. (Make sure that the <code>/cert</code> folder is read-protected and not exposed to internet.)<br>
 		 2. Store them at the database, filling the corresponding textareas.", 'onelogin-saml-sso')."</p>";
+    echo "<p>".sprintf(
+        /* translators: 1: PHP define line, 2: folder, 3: nginx rule */
+        esc_html__('To keep the files outside the web root, add %1$s to wp-config.php (with the trailing slash): sp.key and sp.crt are then read from %2$s. On nginx, which ignores .htaccess, block the plugin folder with %3$s.', 'onelogin-saml-sso'),
+        "<code>define('ONELOGIN_CUSTOMPATH', '/path/outside/webroot/');</code>",
+        '<code>/path/outside/webroot/certs/</code>',
+        '<code>location ~* /onelogin-saml-sso/php/certs/ { deny all; }</code>'
+    )."</p>";
 }
 
 function plugin_section_text()

@@ -60,6 +60,16 @@ $fileSystemCertExists = file_exists(plugin_dir_path(__FILE__).'certs/sp.crt');
 if ($fileSystemKeyExists) {
 	$privatekey_url = plugins_url('php/certs/sp.key', __DIR__);
 	echo '<br>'.__("There is a private key stored at the filesystem. Protect the 'certs' path. Nobody should be allowed to access:", 'onelogin-saml-sso').'<br>'.esc_html( $privatekey_url ).'<br>';
+
+	// Check that the web server really refuses to serve the key.
+	$probe = wp_remote_head(plugins_url('certs/sp.key', __FILE__), array('timeout' => 5, 'sslverify' => false));
+	if (!is_wp_error($probe) && wp_remote_retrieve_response_code($probe) === 200) {
+		echo '<p style="color:red">'.esc_html__('The SP private key file is downloadable from the web. Block the certs folder in your web server or move the key with ONELOGIN_CUSTOMPATH.', 'onelogin-saml-sso').'</p>';
+	}
+}
+if (defined('ONELOGIN_CUSTOMPATH')) {
+	$customKeyExists = file_exists(ONELOGIN_CUSTOMPATH.'certs/sp.key');
+	echo '<br>'.esc_html(sprintf(__('ONELOGIN_CUSTOMPATH is set: SP key and certificate files are read from %s (private key file found: %s).', 'onelogin-saml-sso'), ONELOGIN_CUSTOMPATH.'certs/', $customKeyExists ? __('yes', 'onelogin-saml-sso') : __('no', 'onelogin-saml-sso'))).'<br>';
 }
 
 if ($spPrivatekey && !empty($spPrivatekey)) {
