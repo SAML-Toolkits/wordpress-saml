@@ -69,6 +69,23 @@ function saml_block_anonymous_ajax() {
 	wp_send_json_error(array('message' => __('Authentication required.', 'onelogin-saml-sso')), 401);
 }
 
+/**
+ * The URL a RelayState points to. A wp-login.php URL carrying redirect_to yields that
+ * parameter (decoded once, by parse_str); without a usable one, the home page.
+ */
+function saml_relaystate_target($relayState)
+{
+	if (strpos($relayState, 'redirect_to') === false) {
+		return $relayState;
+	}
+	$query = wp_parse_url($relayState, PHP_URL_QUERY);
+	$parameters = array();
+	if (is_string($query)) {
+		parse_str($query, $parameters); // parse_str already URL-decodes
+	}
+	return (!empty($parameters['redirect_to']) && is_string($parameters['redirect_to'])) ? $parameters['redirect_to'] : home_url();
+}
+
 function redirect_to_relaystate_if_trusted($url) {
 	$trusted = false;
 	$trustedDomainsOpt = get_option('onelogin_saml_trusted_url_domains', "");
@@ -196,9 +213,9 @@ function saml_sso() {
 	}
 
 	$return_to = null;
-	if (isset($_GET['target'])) {
+	if (isset($_GET['target']) && is_string($_GET['target'])) {
 		$return_to = $_GET['target'];
-	} else if (isset($_GET['redirect_to'])) {
+	} else if (isset($_GET['redirect_to']) && is_string($_GET['redirect_to'])) {
 		$return_to = $_GET['redirect_to'];
 	} else if (isset($_SERVER['REQUEST_URI']) && !isset($_GET['saml_sso'])) {
 		$return_to = sanitize_text_field($_SERVER['REQUEST_URI']);
@@ -551,18 +568,12 @@ function saml_acs() {
 		// Don't raise an error on passive mode
 		$errorReason = (string) $auth->getLastErrorReason();
 		if (strpos($errorReason, 'Responder') !== false && strpos($errorReason, 'Passive') !== false ) {
-			$relayState = esc_url_raw( $_REQUEST['RelayState'], ['https','http']);
+			$relayState = (isset($_REQUEST['RelayState']) && is_string($_REQUEST['RelayState'])) ? esc_url_raw(wp_unslash($_REQUEST['RelayState']), array('https', 'http')) : '';
 
 			if (empty($relayState)) {
 				wp_redirect(home_url());
 			} else {
-				if (strpos($relayState, 'redirect_to') !== false) {
-					$query = wp_parse_url($relayState, PHP_URL_QUERY);
-					parse_str($query, $parameters);
-					redirect_to_relaystate_if_trusted(urldecode($parameters['redirect_to']));
-				}  else {
-					redirect_to_relaystate_if_trusted($relayState);
-				}
+				redirect_to_relaystate_if_trusted(saml_relaystate_target($relayState));
 			}
 			exit();
 		}
@@ -930,19 +941,13 @@ function saml_acs() {
 		}
 	}
 
-	if (isset($_REQUEST['RelayState'])) {
+	if (isset($_REQUEST['RelayState']) && is_string($_REQUEST['RelayState'])) {
 		$relayState = esc_url_raw( $_REQUEST['RelayState'], ['https','http']);
 
 		if (!empty($relayState) && ((substr($relayState, -strlen('/wp-login.php')) === '/wp-login.php') || (substr($relayState, -strlen('/alternative_acs.php')) === '/alternative_acs.php'))) {
 			wp_redirect( apply_filters('onelogin_saml_after_login_redirect_url', home_url()) );
 		} else {
-			if (strpos($relayState, 'redirect_to') !== false) {
-				$query = wp_parse_url($relayState, PHP_URL_QUERY);
-				parse_str($query, $parameters);
-				redirect_to_relaystate_if_trusted(urldecode($parameters['redirect_to']));
-			}  else {
-				redirect_to_relaystate_if_trusted($relayState);
-			}
+			redirect_to_relaystate_if_trusted(saml_relaystate_target($relayState));
 		}
 	} else {
 		wp_redirect( apply_filters('onelogin_saml_after_login_redirect_url', home_url()) );
@@ -1033,7 +1038,7 @@ function saml_sls() {
 		if (get_option('onelogin_saml_forcelogin') && get_option('onelogin_saml_customize_stay_in_wordpress_after_slo')) {
 			wp_redirect(home_url().'/wp-login.php?loggedout=true');
 		} else {
-			if (isset($_REQUEST['RelayState'])) {
+			if (isset($_REQUEST['RelayState']) && is_string($_REQUEST['RelayState'])) {
 				redirect_to_relaystate_if_trusted($_REQUEST['RelayState']);
 			} else {
 				wp_redirect(home_url());
