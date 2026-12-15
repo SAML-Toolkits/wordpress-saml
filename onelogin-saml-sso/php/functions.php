@@ -685,6 +685,38 @@ function saml_acs() {
 		}
 		exit();
 	} else if ($user_id) {
+		// On the first SAML login, drop the local password, application passwords and every existing session,
+		// and take the IdP's email.
+		// This must stay before wp_set_auth_cookie(), or destroy_all() would end the new session too.
+		$reset_default = get_option('users_can_register') ? 'on' : '';
+		if (!$newuser && !get_user_meta($user_id, 'onelogin_saml_linked', true)
+			&& get_option('onelogin_saml_reset_local_credentials_on_link', $reset_default)
+			&& !user_can($user_id, 'manage_options')) {
+			$email_owner = email_exists($email);
+			if ($email_owner && (int) $email_owner !== (int) $user_id) {
+				echo esc_html__("This account can't be linked to your single sign-on identity. Contact the administrator.", 'onelogin-saml-sso');
+				exit();
+			}
+			wp_set_password(wp_generate_password(32, true, true), $user_id);
+			WP_Session_Tokens::get_instance($user_id)->destroy_all();
+			if (class_exists('WP_Application_Passwords')) {
+				WP_Application_Passwords::delete_all_application_passwords($user_id);
+			}
+			$linked_user = get_userdata($user_id);
+			if ($linked_user && strcasecmp($linked_user->user_email, $email) !== 0) {
+				$GLOBALS['onelogin_saml_acs_updating_user'] = true;
+				add_filter('send_email_change_email', '__return_false');
+				$updated = wp_update_user(array('ID' => $user_id, 'user_email' => $email));
+				remove_filter('send_email_change_email', '__return_false');
+				unset($GLOBALS['onelogin_saml_acs_updating_user']);
+				if (is_a($updated, 'WP_Error')) {
+					echo esc_html__("This account can't be linked to your single sign-on identity. Contact the administrator.", 'onelogin-saml-sso');
+					exit();
+				}
+			}
+		}
+		update_user_meta($user_id, 'onelogin_saml_linked', time());
+
 		wp_set_current_user($user_id);
 
 		do_action( 'onelogin_saml_attrs', $attrs, wp_get_current_user(), get_current_user_id(), $newuser);

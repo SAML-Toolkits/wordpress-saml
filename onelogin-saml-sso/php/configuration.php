@@ -245,6 +245,22 @@ function plugin_setting_boolean_onelogin_saml_reject_normalized_identifiers($net
         '<p class="description">'.esc_html__('Reject the login when WordPress would have to change the username or email sent by the IdP (for example by removing tags, accents or symbols). With the "username" account matcher, the username must be a valid WordPress login: letters a-z in any case, digits, spaces and . _ - @. When off, the changed value is used to find the account.', 'onelogin-saml-sso').'</p>';
 }
 
+function plugin_setting_boolean_onelogin_saml_reset_local_credentials_on_link($network = false)
+{
+    // Unset: on when the site allows registration.
+    $default = get_option('users_can_register') ? 'on' : '';
+    $value = $network ? get_site_option('onelogin_saml_reset_local_credentials_on_link', $default) : get_option('onelogin_saml_reset_local_credentials_on_link', $default);
+    echo '<input type="checkbox" name="onelogin_saml_reset_local_credentials_on_link" id="onelogin_saml_reset_local_credentials_on_link" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('The first time an existing account signs in through SAML, replace its local password with a random one, revoke its application passwords and end its other sessions. Administrators are not reset. On by default when the site allows registration.', 'onelogin-saml-sso').'</p>';
+}
+
+function plugin_setting_boolean_onelogin_saml_block_local_registration($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_block_local_registration') : get_option('onelogin_saml_block_local_registration');
+    echo '<input type="checkbox" name="onelogin_saml_block_local_registration" id="onelogin_saml_block_local_registration" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Refuse registrations through the WordPress registration form; accounts are created by single sign-on.', 'onelogin-saml-sso').'</p>';
+}
+
 function plugin_setting_textarea_onelogin_saml_trusted_url_domains($network = false)
 {
     echo '<textarea name="onelogin_saml_trusted_url_domains" id="onelogin_saml_trusted_url_domains" style="width:600px; height:220px; font-size:12px; font-family:courier,arial,sans-serif;">';
@@ -722,6 +738,17 @@ function onelogin_saml_default_on_options()
     );
 }
 
+/**
+ * Options whose default depends on the site (see each renderer). Network injection leaves
+ * them alone while the network value was never saved.
+ */
+function onelogin_saml_site_default_options()
+{
+    return array(
+        'onelogin_saml_reset_local_credentials_on_link',
+    );
+}
+
 function onelogin_saml_require_network_admin()
 {
     if (!current_user_can('manage_network_options')) {
@@ -822,6 +849,9 @@ function onelogin_saml_configuration_multisite_injection()
                     $name = sanitize_key($name);
                     if ($name === 'onelogin_saml_enabled' && get_site_option($name) !== 'on') {
                         continue; // enabling is the enabler's job: injection never turns SAML off
+                    }
+                    if (in_array($name, onelogin_saml_site_default_options(), true) && get_site_option($name, null) === null) {
+                        continue; // never saved at network level: the site keeps its own default
                     }
                     $default = in_array($name, onelogin_saml_default_on_options(), true) ? 'on' : '';
                     update_blog_option($site_id, $name, get_site_option($name, $default));
@@ -991,6 +1021,14 @@ function get_onelogin_saml_settings_options()
         ),
         'onelogin_saml_reject_normalized_identifiers' => array(
             __('Reject altered usernames and emails', 'onelogin-saml-sso'),
+            'boolean'
+        ),
+        'onelogin_saml_reset_local_credentials_on_link' => array(
+            __('Reset local password on first SAML login', 'onelogin-saml-sso'),
+            'boolean'
+        ),
+        'onelogin_saml_block_local_registration' => array(
+            __('Block WordPress registration while SAML is enabled', 'onelogin-saml-sso'),
             'boolean'
         ),
         'onelogin_saml_trusted_url_domains' => array(

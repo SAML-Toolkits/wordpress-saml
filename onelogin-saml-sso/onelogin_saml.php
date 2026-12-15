@@ -75,6 +75,19 @@ if (!is_saml_enabled()) {
 	return;
 }
 
+// Optionally refuse registrations through the WordPress form.
+if (get_option('onelogin_saml_block_local_registration', false)) {
+	add_filter('registration_errors', function ($errors) {
+		$errors->add('onelogin_saml_registration_disabled', __('Registration is handled by single sign-on.', 'onelogin-saml-sso'));
+		return $errors;
+	});
+	// Multisite signup form (wp-signup.php).
+	add_filter('wpmu_validate_user_signup', function ($result) {
+		$result['errors']->add('user_name', __('Registration is handled by single sign-on.', 'onelogin-saml-sso'));
+		return $result;
+	});
+}
+
 // "Prevent local login" refuses every password login, not only the wp-login.php form.
 if (get_option('onelogin_saml_customize_action_prevent_local_login', false)) {
 	add_filter('authenticate', 'saml_refuse_password_authentication', 100, 3);
