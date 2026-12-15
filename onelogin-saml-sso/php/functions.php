@@ -722,7 +722,8 @@ function saml_acs() {
 				}
 			}
 
-			$multirole = get_site_option('onelogin_saml_multirole');
+			// Per-site option; the network value is the fallback for networks that never injected settings.
+			$multirole = get_option('onelogin_saml_multirole', get_site_option('onelogin_saml_multirole'));
 			$userdata['roles'] = [];
 
 			uksort($roles_found, 'saml_role_order_compare');
@@ -931,7 +932,7 @@ function saml_acs() {
 
 	// Trigger the wp_login hook used by wp_signon()
 	// @see https://developer.wordpress.org/reference/hooks/wp_login/
-	$trigger_wp_login_hook = get_site_option( 'onelogin_saml_trigger_login_hook' );
+	$trigger_wp_login_hook = get_option('onelogin_saml_trigger_login_hook', get_site_option('onelogin_saml_trigger_login_hook'));
 
 	if ( $trigger_wp_login_hook ) {
 		$user = get_user_by( 'id', $user_id );

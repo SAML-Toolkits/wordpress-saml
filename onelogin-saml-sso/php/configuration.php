@@ -215,7 +215,7 @@ function plugin_setting_boolean_onelogin_saml_multirole($network = false)
     $value = $network ? get_site_option('onelogin_saml_multirole') : get_option('onelogin_saml_multirole');
     echo '<input type="checkbox" name="onelogin_saml_multirole" id="onelogin_saml_multirole"
           '.($value ? 'checked="checked"' : '').'>'.
-          '<p class="description">'.__('Enable/disable the support of multiple roles. Not available in multi-site wordpress', 'onelogin-saml-sso').'</p>';
+          '<p class="description">'.__('Enable/disable the support of multiple roles. On multisite, users always get one role per site, so this option has no effect there.', 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_boolean_onelogin_saml_alternative_acs($network = false)
