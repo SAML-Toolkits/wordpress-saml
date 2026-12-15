@@ -27,9 +27,9 @@ foreach ($sites as $site) {
     $enabled = get_blog_option($site->id, 'onelogin_saml_enabled', false);
 
     $site_address = untrailingslashit($site->domain . $site->path);
-    echo '<tr><th scope="row">'.$site_address.'</th>';
+    echo '<tr><th scope="row">'.esc_html($site_address).'</th>';
     echo '<td>';
-    echo '<input class="selectable" type="checkbox" name="enable_saml_in_site[]" '.($enabled ? 'checked="checked"' : ""). ' value="'.$site->id.'" '.$enabled.'>';
+    echo '<input class="selectable" type="checkbox" name="enable_saml_in_site[]" '.($enabled ? 'checked="checked"' : ""). ' value="'.esc_attr($site->id).'">';
     echo '</td>';
 }
 echo '</tbody></table>';

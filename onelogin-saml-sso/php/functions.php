@@ -160,7 +160,7 @@ function saml_custom_login_footer() {
 		$login_page = str_replace( 'wp-login.php', get_site_option( 'whl_page', 'login' ), $login_page ) . '/';
 	}
 	
-	$redirect_to = isset($_GET['redirect_to']) ? '&redirect_to='.$_GET['redirect_to'] : '';
+	$redirect_to = (isset($_GET['redirect_to']) && is_string($_GET['redirect_to'])) ? '&redirect_to='.rawurlencode(wp_unslash($_GET['redirect_to'])) : '';
 	echo '<div style="font-size: 110%;padding:8px;background: #fff;text-align: center;"><a href="'.esc_url( get_site_url().'/'.$login_page.'?saml_sso'.$redirect_to) .'">'.esc_html($saml_login_message).'</a></div>';
 }
 

@@ -25,9 +25,9 @@ echo '<table class="form-table"><tbody>';
 echo '<tr><th scope="row" style="font-weight: normal;">Select/Unselect All</th><td><input type="checkbox" id="selector"></td></tr>';
 foreach ($sites as $site) {
     $site_address = untrailingslashit($site->domain . $site->path);
-    echo '<tr><th scope="row">'.$site_address.'</th>';
+    echo '<tr><th scope="row">'.esc_html($site_address).'</th>';
     echo '<td>';
-    echo '<input class="selectable" type="checkbox" name="inject_saml_in_site[]" value="'.$site->id.'">';
+    echo '<input class="selectable" type="checkbox" name="inject_saml_in_site[]" value="'.esc_attr($site->id).'">';
     echo '</td>';
 }
 echo '</tbody></table>';
