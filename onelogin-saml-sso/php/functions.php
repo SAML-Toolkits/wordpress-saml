@@ -680,9 +680,10 @@ function saml_acs() {
 				$roleValues = array();
 				$pattern = get_option('onelogin_saml_role_mapping_multivalued_pattern');
 				if (!empty($pattern)) {
-					preg_match_all($pattern, $attrs[$roleMapping][0], $roleValues);
-					if (!empty($roleValues)) {
-						$attrs[$roleMapping] = $roleValues[1];
+					$matched = @preg_match_all($pattern, $attrs[$roleMapping][0], $roleValues);
+					$attrs[$roleMapping] = ($matched && isset($roleValues[1])) ? $roleValues[1] : array();
+					if ($matched === false) {
+						$idp_sent_roles = false; // invalid pattern: never demote because of it
 					}
 				} else {
 					$roleValues = explode(';', $attrs[$roleMapping][0]);
@@ -701,8 +702,8 @@ function saml_acs() {
 
 				foreach ($all_roles as $role_value => $role_name) {
 					$role_value = sanitize_key($role_value);
-					$matchList = explode(',', get_option('onelogin_saml_role_mapping_'.$role_value));
-					if (in_array($samlRole, $matchList)) {
+					$matchList = array_filter(array_map('trim', explode(',', (string) get_option('onelogin_saml_role_mapping_'.$role_value))), 'strlen');
+					if (in_array($samlRole, $matchList, true)) {
 						$roles_found[$role_value] = true;
 					}
 				}
@@ -790,8 +791,6 @@ function saml_acs() {
 			if (is_multisite() && !is_main_site() && !get_site_option('onelogin_network_saml_trust_site_settings', false) && count(get_blogs_of_user($user_id)) > 1) {
 				unset($userdata['user_email']);
 			}
-			unset($userdata['$user_pass']);
-
 			$roles = [];
 			if (isset($userdata['roles'])) {
 				// Prevent to change the role to the superuser (id=1)
