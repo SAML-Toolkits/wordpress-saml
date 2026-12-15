@@ -385,6 +385,106 @@ function saml_ascii_lower($value) {
 	return strtr((string) $value, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz');
 }
 
+if (!defined('ONELOGIN_SAML_DB_VERSION')) {
+	define('ONELOGIN_SAML_DB_VERSION', '1');
+}
+
+/** The table of processed assertion IDs, one for the whole network. */
+function saml_assertion_table()
+{
+	global $wpdb;
+	return $wpdb->base_prefix . 'onelogin_saml_assertions';
+}
+
+/**
+ * Creates the plugin's table when it is missing or older. Runs on activation, on admin pages
+ * (plugin updates do not activate) and before a replay check. Returns whether it exists.
+ */
+function saml_maybe_install()
+{
+	global $wpdb;
+	if (get_site_option('onelogin_saml_db_version') === ONELOGIN_SAML_DB_VERSION) {
+		return true;
+	}
+	if (!function_exists('dbDelta')) {
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	}
+	$table = saml_assertion_table();
+	dbDelta("CREATE TABLE {$table} (
+  id_hash char(64) NOT NULL,
+  stored_at bigint(20) unsigned NOT NULL,
+  expires_at bigint(20) unsigned NOT NULL,
+  PRIMARY KEY  (id_hash),
+  KEY expires_at (expires_at)
+) " . $wpdb->get_charset_collate() . ";");
+	if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) {
+		return false;
+	}
+	update_site_option('onelogin_saml_db_version', ONELOGIN_SAML_DB_VERSION);
+	return true;
+}
+
+/** Schedules the hourly clean-up of the table (on the main site: the table is shared). */
+function saml_schedule_assertion_purge()
+{
+	if (is_main_site() && !wp_next_scheduled('onelogin_saml_purge_assertions')) {
+		wp_schedule_event(time() + HOUR_IN_SECONDS, 'hourly', 'onelogin_saml_purge_assertions');
+	}
+}
+
+function saml_activate()
+{
+	saml_maybe_install();
+	saml_schedule_assertion_purge();
+}
+
+function saml_deactivate()
+{
+	wp_clear_scheduled_hook('onelogin_saml_purge_assertions');
+}
+
+/**
+ * Records a processed assertion ID. Returns false when the ID is already recorded, or when it
+ * cannot be recorded. The primary key makes the insert atomic, so parallel posts of one response
+ * cannot all pass. A record is kept one hour, or until $valid_until when that is later.
+ */
+function saml_record_assertion_id($assertion_id, $valid_until = 0)
+{
+	global $wpdb;
+	if (!saml_maybe_install()) {
+		error_log('OneLogin SAML SSO: the table of processed assertions is missing and could not be created.');
+		return false;
+	}
+	$now = time();
+	$sql = $wpdb->prepare('INSERT IGNORE INTO ' . saml_assertion_table() . ' (id_hash, stored_at, expires_at) VALUES (%s, %d, %d)',
+		hash('sha256', (string) $assertion_id), $now, max($now + HOUR_IN_SECONDS, (int) $valid_until));
+	$suppress = $wpdb->suppress_errors(); // never on the login page
+	$inserted = $wpdb->query($sql);
+	if ($inserted === false) {
+		// The table may have been removed since it was installed: create it again and retry once.
+		delete_site_option('onelogin_saml_db_version');
+		$inserted = saml_maybe_install() ? $wpdb->query($sql) : false;
+	}
+	$wpdb->suppress_errors($suppress);
+	if ($inserted === false) {
+		error_log('OneLogin SAML SSO: the assertion ID could not be recorded: ' . $wpdb->last_error);
+	}
+	saml_purge_assertion_ids(); // also where WP-Cron does not run
+	return $inserted === 1;
+}
+
+/** Deletes the records that are past their time (hourly WP-Cron task, and at each SAML login). */
+function saml_purge_assertion_ids()
+{
+	global $wpdb;
+	if (get_site_option('onelogin_saml_db_version') !== ONELOGIN_SAML_DB_VERSION) {
+		return;
+	}
+	$suppress = $wpdb->suppress_errors();
+	$wpdb->query($wpdb->prepare('DELETE FROM ' . saml_assertion_table() . ' WHERE expires_at < %d', time()));
+	$wpdb->suppress_errors($suppress);
+}
+
 function saml_acs() {
 	if (may_disable_saml()) {
 		return true;
@@ -432,6 +532,16 @@ function saml_acs() {
 		}
 
 		saml_render_acs_error($errors);
+	}
+
+	// Accept each assertion only once: its ID is recorded in the plugin's table, and an ID
+	// already there (or one that cannot be recorded) refuses the response.
+	$assertion_id = $auth->getLastAssertionId();
+	if (!empty($assertion_id)) {
+		$not_on_or_after = (int) $auth->getLastAssertionNotOnOrAfter();
+		if (!saml_record_assertion_id($assertion_id, $not_on_or_after > 0 ? $not_on_or_after + 5 * MINUTE_IN_SECONDS : 0)) {
+			saml_render_acs_error(array('invalid_response'));
+		}
 	}
 
 	$useFriendlyName = get_option('onelogin_saml_advanced_settings_use_friendlyname', false);

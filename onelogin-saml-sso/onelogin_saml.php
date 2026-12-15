@@ -51,6 +51,13 @@ if (false === defined('SAML_REQUEST_ID_COOKIE')) {
 require_once plugin_dir_path(__FILE__)."php/functions.php";
 require_once plugin_dir_path(__FILE__)."php/configuration.php";
 
+// Table of processed assertion IDs (replay protection) and its hourly clean-up.
+register_activation_hook(__FILE__, 'saml_activate');
+register_deactivation_hook(__FILE__, 'saml_deactivate');
+add_action('admin_init', 'saml_maybe_install');
+add_action('admin_init', 'saml_schedule_assertion_purge');
+add_action('onelogin_saml_purge_assertions', 'saml_purge_assertion_ids');
+
 // Localization
 add_action( 'init', 'saml_load_translations');
 

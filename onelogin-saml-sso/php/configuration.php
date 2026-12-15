@@ -777,6 +777,9 @@ function onelogin_saml_security_notices()
     if (get_option('onelogin_saml_advanced_settings_debug', '')) {
         echo '<div class="notice notice-warning"><p>' . esc_html__('OneLogin SAML SSO: debug mode is on and shows SAML validation details to visitors. Turn it off in production.', 'onelogin-saml-sso') . '</p></div>';
     }
+    if (get_site_option('onelogin_saml_db_version') !== ONELOGIN_SAML_DB_VERSION) {
+        echo '<div class="notice notice-error"><p>' . esc_html__('OneLogin SAML SSO: the database table of processed SAML assertions could not be created, so SAML logins are refused. Check that the database user can create tables, then reload this page.', 'onelogin-saml-sso') . '</p></div>';
+    }
 }
 
 function onelogin_saml_require_network_admin()
