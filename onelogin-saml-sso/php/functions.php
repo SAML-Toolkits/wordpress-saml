@@ -511,7 +511,7 @@ function saml_acs() {
 
 		do_action( 'onelogin_saml_attrs', $attrs, wp_get_current_user(), get_current_user_id(), $newuser);
 		
-		$rememberme = (boolean) get_option('onelogin_saml_rememberme', false);
+		$rememberme = (bool) get_option('onelogin_saml_rememberme', false);
 		wp_set_auth_cookie($user_id, $rememberme);
 
 		$secure = is_ssl();
