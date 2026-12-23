@@ -522,11 +522,17 @@ function saml_record_assertion_id($assertion_id, $valid_until = 0)
 	if ($inserted === false) {
 		error_log('OneLogin SAML SSO: the assertion ID could not be recorded: ' . $wpdb->last_error);
 	}
-	saml_purge_assertion_ids(); // also where WP-Cron does not run
+	// The hourly WP-Cron task does the clean-up; a login does it only when that has not run for a day.
+	if ((int) get_site_option('onelogin_saml_assertions_purged', 0) < time() - DAY_IN_SECONDS) {
+		saml_purge_assertion_ids();
+	}
 	return $inserted === 1;
 }
 
-/** Deletes the records that are past their time (hourly WP-Cron task, and at each SAML login). */
+/**
+ * Deletes the records that are past their time and notes when (hourly WP-Cron task, or a login
+ * when the task has not run for a day).
+ */
 function saml_purge_assertion_ids()
 {
 	global $wpdb;
@@ -534,8 +540,11 @@ function saml_purge_assertion_ids()
 		return;
 	}
 	$suppress = $wpdb->suppress_errors();
-	$wpdb->query($wpdb->prepare('DELETE FROM ' . saml_assertion_table() . ' WHERE expires_at < %d', time()));
+	$deleted = $wpdb->query($wpdb->prepare('DELETE FROM ' . saml_assertion_table() . ' WHERE expires_at < %d', time()));
 	$wpdb->suppress_errors($suppress);
+	if ($deleted !== false) {
+		update_site_option('onelogin_saml_assertions_purged', time());
+	}
 }
 
 function saml_acs() {

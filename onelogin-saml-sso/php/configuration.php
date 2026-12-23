@@ -104,6 +104,18 @@ function onelogin_saml_configuration()
             }
         }
     }
+
+    // Shown only: not a registered setting, so saving the form cannot change it.
+    add_settings_field('onelogin_saml_assertions_purged', __('Last clean-up of processed assertions', 'onelogin-saml-sso'), 'plugin_setting_readonly_onelogin_saml_assertions_purged', $option_group, 'advanced_settings');
+}
+
+/** When the old records of processed SAML assertions were last deleted (WP-Cron, or a login). */
+function plugin_setting_readonly_onelogin_saml_assertions_purged()
+{
+    $purged = (int) get_site_option('onelogin_saml_assertions_purged', 0);
+    $shown = $purged ? wp_date(get_option('date_format', 'Y-m-d') . ' ' . get_option('time_format', 'H:i'), $purged) : __('Never', 'onelogin-saml-sso');
+    echo '<input type="text" id="onelogin_saml_assertions_purged" class="regular-text" readonly="readonly" value="' . esc_attr($shown) . '">'.
+        '<p class="description">'.esc_html__('Set by the hourly WP-Cron task that deletes old records of processed SAML assertions, or by a SAML login when that task has not run for a day. It cannot be changed here.', 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_boolean_onelogin_saml_enabled($network = false)

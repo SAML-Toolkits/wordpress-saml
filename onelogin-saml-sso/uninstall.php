@@ -7,4 +7,5 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 global $wpdb;
 $wpdb->query('DROP TABLE IF EXISTS ' . $wpdb->base_prefix . 'onelogin_saml_assertions');
 delete_site_option('onelogin_saml_db_version');
+delete_site_option('onelogin_saml_assertions_purged');
 wp_clear_scheduled_hook('onelogin_saml_purge_assertions');

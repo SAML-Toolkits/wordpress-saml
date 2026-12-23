@@ -36,6 +36,9 @@ $option_group = 'onelogin_saml_configuration_network';
                 <td><input type="checkbox" name="trust_site_settings" <?php echo $trustChecked; ?>></td>
                 <td><?php echo esc_html__('When off, a site\'s own SAML settings cannot sign in super admins (except on the main site) or existing users who are not members of that site. Turn on only if every site administrator is trusted at network level.', 'onelogin-saml-sso'); ?></td>
             </tr>
+            <tr><th scope="row"><?php echo esc_html__('Last clean-up of processed assertions', 'onelogin-saml-sso'); ?></th>
+                <td colspan="2"><?php plugin_setting_readonly_onelogin_saml_assertions_purged(); ?></td>
+            </tr>
         </tbody>
     </table>
 <?php
