@@ -5,7 +5,7 @@ if (!function_exists('add_action')) {
     exit;
 }
 
-if (!current_user_can('manage_options')) {
+if (!current_user_can('manage_network_options')) {
      header("HTTP/1.0 403 Forbidden");
      echo '<h1>'.__("Access Forbidden!", 'onelogin-saml-sso').'</h1>';
      exit();
@@ -16,6 +16,7 @@ if (!current_user_can('manage_options')) {
 
 <form method="post" action="edit.php?action=network_saml_enabler">
 <?php
+wp_nonce_field('network_saml_enabler_validate');
 
 $opts = array('number' => 1000);
 $sites = get_sites($opts);
@@ -26,9 +27,9 @@ foreach ($sites as $site) {
     $enabled = get_blog_option($site->id, 'onelogin_saml_enabled', false);
 
     $site_address = untrailingslashit($site->domain . $site->path);
-    echo '<tr><th scope="row">'.$site_address.'</th>';
+    echo '<tr><th scope="row">'.esc_html($site_address).'</th>';
     echo '<td>';
-    echo '<input class="selectable" type="checkbox" name="enable_saml_in_site[]" '.($enabled ? 'checked="checked"' : ""). ' value="'.$site->id.'" '.$enabled.'>';
+    echo '<input class="selectable" type="checkbox" name="enable_saml_in_site[]" '.($enabled ? 'checked="checked"' : ""). ' value="'.esc_attr($site->id).'">';
     echo '</td>';
 }
 echo '</tbody></table>';

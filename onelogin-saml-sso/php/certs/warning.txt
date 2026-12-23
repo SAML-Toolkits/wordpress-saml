@@ -2,12 +2,18 @@ This 'certs' folder must never be published.
 
 Alternatives:
 
-1. Using the .htaccess if the AllowOverride at your Apache Server is active
+1. Keep the key and certificate outside the web root: add
+   define('ONELOGIN_CUSTOMPATH', '/path/outside/webroot/');
+   to wp-config.php (trailing slash required) and put sp.key and sp.crt in
+   /path/outside/webroot/certs/
 
-2. Add a Directory at your Apache server:
+2. Apache: the .htaccess in this folder denies access when AllowOverride allows it.
+   Otherwise add to the server configuration:
 
-<Directory /<path-to-onelogin-saml-sso-plugin>/php/certs
-    Order deny,allow
-    deny from all
-    Options -Indexes
+<Directory /<path-to-onelogin-saml-sso-plugin>/php/certs>
+    Require all denied
 </Directory>
+
+3. nginx (ignores .htaccess):
+
+location ~* /onelogin-saml-sso/php/certs/ { deny all; }

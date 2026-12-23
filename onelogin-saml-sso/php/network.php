@@ -5,7 +5,7 @@ if ( !function_exists( 'add_action' ) ) {
     exit;
 }
 
-if (!current_user_can('manage_options')) {
+if (!current_user_can('manage_network_options')) {
      header("HTTP/1.0 403 Forbidden");
      echo '<h1>'.__("Access Forbidden!", 'onelogin-saml-sso').'</h1>';
      exit();
@@ -32,7 +32,8 @@ $option_group = 'onelogin_saml_configuration_network';
 	$special_fields = array(
 		'onelogin_saml_role_mapping_multivalued_in_one_attribute_value',
 		'onelogin_saml_role_mapping_multivalued_pattern',
-		'onelogin_saml_role_mapping_preserve_existing'
+		'onelogin_saml_role_mapping_preserve_existing',
+		'onelogin_saml_role_mapping_reset_unmatched'
 	);
 
 	foreach ($sections as $section => $description) {

@@ -9,6 +9,8 @@ if (!function_exists('add_action')) {
 require_once "_toolkit_loader.php";
 use OneLogin\Saml2\Constants;
 use OneLogin\Saml2\Utils;
+use RobRichards\XMLSecLibs\XMLSecurityDSig;
+use RobRichards\XMLSecLibs\XMLSecurityKey;
 
 $posible_nameidformat_values = array(
     'unspecified' => Constants::NAMEID_UNSPECIFIED,
@@ -32,7 +34,7 @@ $posible_requestedauthncontext_values = array(
 
 
 $opt['strict'] = get_option('onelogin_saml_advanced_settings_strict_mode', 'on');
-$opt['debug'] = get_option('onelogin_saml_advanced_settings_debug', 'on');
+$opt['debug'] = get_option('onelogin_saml_advanced_settings_debug', '');
 $opt['sp_entity_id'] = get_option('onelogin_saml_advanced_settings_sp_entity_id', 'php-saml');
 
 $opt['nameIdEncrypted'] = get_option('onelogin_saml_advanced_settings_nameid_encrypted', false);
@@ -108,8 +110,14 @@ $settings = array(
         'relaxDestinationValidation' => true,
         'allowRepeatAttributeName' => $opt['allowRepeatAttributeName'] == 'on' ? true : false,
         'lowercaseUrlencoding' => $opt['lowercaseUrlencoding'] == 'on' ? true : false,
-        'signatureAlgorithm' => get_option('onelogin_saml_advanced_signaturealgorithm', 'http://www.w3.org/2000/09/xmldsig#rsa-sha1'),
-        'digestAlgorithm' => get_option('onelogin_saml_advanced_digestalgorithm', 'http://www.w3.org/2000/09/xmldsig#sha1'),
+        // SHA-256 unless the administrator chose another algorithm.
+        'signatureAlgorithm' => get_option('onelogin_saml_advanced_signaturealgorithm', XMLSecurityKey::RSA_SHA256) ?: XMLSecurityKey::RSA_SHA256,
+        'digestAlgorithm' => get_option('onelogin_saml_advanced_digestalgorithm', XMLSecurityDSig::SHA256) ?: XMLSecurityDSig::SHA256,
+        'rejectUnsolicitedResponsesWithInResponseTo' => (bool) get_option('onelogin_saml_advanced_reject_unsolicited', false),
+        // php-saml 4.6 refuses RSA 1.5 key transport by default. The plugin keeps RSA 1.5
+        // and AES-CBC/3DES accepted, as in 3.7.1, until the administrator turns them off.
+        'allowRSA15KeyTransport' => (bool) get_option('onelogin_saml_advanced_accept_rsa15_key_transport', 'on'),
+        'allowCBCEncryption' => (bool) get_option('onelogin_saml_advanced_accept_cbc_encryption', 'on'),
     )
 );
 
@@ -121,4 +129,16 @@ if ($use_proxy_vars) {
 $set_base_url = get_option('onelogin_saml_advanced_settings_set_baseurl');
 if (!empty($set_base_url)) {
     Utils::setBaseURL($set_base_url);
+}
+
+if (empty($set_base_url)) {
+    // Use the site URL for the Destination and Recipient checks (static values set here
+    // take precedence in Utils::getRawHost(), getSelfProtocol() and getSelfPort()).
+    $login_url_parts = wp_parse_url(wp_login_url());
+    if (!empty($login_url_parts['host'])) {
+        $scheme = isset($login_url_parts['scheme']) ? $login_url_parts['scheme'] : (is_ssl() ? 'https' : 'http');
+        Utils::setSelfProtocol($scheme);
+        Utils::setSelfHost($login_url_parts['host']);
+        Utils::setSelfPort(isset($login_url_parts['port']) ? $login_url_parts['port'] : ($scheme === 'https' ? 443 : 80));
+    }
 }

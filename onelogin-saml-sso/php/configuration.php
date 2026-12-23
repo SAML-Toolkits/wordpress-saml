@@ -19,6 +19,16 @@ function sanitize_array_int($integers)
     return $sanitized_array;
 }
 
+/**
+ * The main site's SAML settings can sign in super admins: on a network, only network
+ * administrators change them, unless the network trusts site-level settings.
+ */
+function onelogin_saml_settings_capability()
+{
+    return (is_multisite() && is_main_site() && !get_site_option('onelogin_network_saml_trust_site_settings', false)) ? 'manage_network_options' : 'manage_options';
+}
+add_filter('option_page_capability_onelogin_saml_configuration', 'onelogin_saml_settings_capability');
+
 function onelogin_saml_configuration_render()
 {
     $title = __("SSO/SAML Settings", 'onelogin-saml-sso');
@@ -49,7 +59,7 @@ function onelogin_saml_configuration_render()
 
 function onelogin_saml_configuration()
 {
-    $current_screen = add_submenu_page('options-general.php', 'SSO/SAML Settings', 'SSO/SAML Settings', 'manage_options', 'onelogin_saml_configuration', 'onelogin_saml_configuration_render');
+    $current_screen = add_submenu_page('options-general.php', 'SSO/SAML Settings', 'SSO/SAML Settings', onelogin_saml_settings_capability(), 'onelogin_saml_configuration', 'onelogin_saml_configuration_render');
 
     $helpText = '<p>' . __('This plugin provides single sign-on via SAML and gives users one-click access to their WordPress accounts from identity providers like OneLogin', 'onelogin-saml-sso') . '</p>' .
         '<p><strong>' . __('For more information', 'onelogin-saml-sso') . '</strong> '.__("access to the", 'onelogin-saml-sso').' <a href="https://onelogin.zendesk.com/hc/en-us/articles/201173454-Configuring-SAML-for-WordPress" target="_blank">'.__("Plugin Info", 'onelogin-saml-sso').'</a> ' .
@@ -70,14 +80,19 @@ function onelogin_saml_configuration()
     $special_fields = array(
         'onelogin_saml_role_mapping_multivalued_in_one_attribute_value',
         'onelogin_saml_role_mapping_multivalued_pattern',
-        'onelogin_saml_role_mapping_preserve_existing'
+        'onelogin_saml_role_mapping_preserve_existing',
+        'onelogin_saml_role_mapping_reset_unmatched'
     );
 
     foreach ($fields as $section => $settings) {
         foreach ($settings as $name => $data) {
             $description = $data[0];
             $type = $data[1];
-            register_setting($option_group, $name);
+            register_setting($option_group, $name, array(
+                'sanitize_callback' => function ($value) use ($name, $type) {
+                    return onelogin_saml_sanitize_option_value($name, $type, $value);
+                },
+            ));
             if ($section == 'role_mapping' && !in_array($name, $special_fields)) {
                 $role_value = str_replace('onelogin_saml_role_mapping_', '', $name);
                 add_settings_field($name, $description, "plugin_setting_".$type."_onelogin_saml_role_mapping", $option_group, 'role_mapping', $role_value);
@@ -89,6 +104,18 @@ function onelogin_saml_configuration()
             }
         }
     }
+
+    // Shown only: not a registered setting, so saving the form cannot change it.
+    add_settings_field('onelogin_saml_assertions_purged', __('Last clean-up of processed assertions', 'onelogin-saml-sso'), 'plugin_setting_readonly_onelogin_saml_assertions_purged', $option_group, 'advanced_settings');
+}
+
+/** When the old records of processed SAML assertions were last deleted (WP-Cron, or a login). */
+function plugin_setting_readonly_onelogin_saml_assertions_purged()
+{
+    $purged = (int) get_site_option('onelogin_saml_assertions_purged', 0);
+    $shown = $purged ? wp_date(get_option('date_format', 'Y-m-d') . ' ' . get_option('time_format', 'H:i'), $purged) : __('Never', 'onelogin-saml-sso');
+    echo '<input type="text" id="onelogin_saml_assertions_purged" class="regular-text" readonly="readonly" value="' . esc_attr($shown) . '">'.
+        '<p class="description">'.esc_html__('Set by the hourly WP-Cron task that deletes old records of processed SAML assertions, or by a SAML login when that task has not run for a day. It cannot be changed here.', 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_boolean_onelogin_saml_enabled($network = false)
@@ -184,7 +211,7 @@ function plugin_setting_select_onelogin_saml_account_matcher($network = false)
 		  <option value="username" '.($value == 'username' ? 'selected="selected"' : '').'>'.__("Username", 'onelogin-saml-sso').'</option>
 		  <option value="email" '.($value == 'email' ? 'selected="selected"' : '').'>'.__("E-mail", 'onelogin-saml-sso').'</option>
 		</select>'.
-        '<p class="description">'.__('Select what field will be used in order to find the user account. If "email", the plugin will prevent the user from changing their email address in their user profile.', 'onelogin-saml-sso').'</p>';
+        '<p class="description">'.__('Select what field will be used in order to find the user account. If "email", users cannot change their email address in WordPress.', 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_boolean_onelogin_saml_trigger_login_hook($network = false)
@@ -200,7 +227,7 @@ function plugin_setting_boolean_onelogin_saml_multirole($network = false)
     $value = $network ? get_site_option('onelogin_saml_multirole') : get_option('onelogin_saml_multirole');
     echo '<input type="checkbox" name="onelogin_saml_multirole" id="onelogin_saml_multirole"
           '.($value ? 'checked="checked"' : '').'>'.
-          '<p class="description">'.__('Enable/disable the support of multiple roles. Not available in multi-site wordpress', 'onelogin-saml-sso').'</p>';
+          '<p class="description">'.__('Enable/disable the support of multiple roles. On multisite, users always get one role per site, so this option has no effect there.', 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_boolean_onelogin_saml_alternative_acs($network = false)
@@ -225,6 +252,29 @@ function plugin_setting_boolean_onelogin_saml_prevent_accents($network = false)
     echo '<input type="checkbox" name="onelogin_saml_prevent_accents" id="onelogin_saml_prevent_accents"
 		 '.($value ? 'checked="checked"' : '').'>'.
           '<p class="description">'.__('Prevent accents in emails. sanitize_email in WP versions older than 6.6 will stripe accents, what could be used maliciously to try to impersonate accounts when the email is the SAML identifier. In addition some DB are by default accent-insensitive and could treat accented and non-accented emails as equivalent. When this option is enabled, SAML Responses containing emails with accents will be rejected', 'onelogin-saml-sso').'</p>';
+}
+
+function plugin_setting_boolean_onelogin_saml_reject_normalized_identifiers($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_reject_normalized_identifiers', 'on') : get_option('onelogin_saml_reject_normalized_identifiers', 'on');
+    echo '<input type="checkbox" name="onelogin_saml_reject_normalized_identifiers" id="onelogin_saml_reject_normalized_identifiers" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Reject the login when WordPress would have to change the username or email sent by the IdP (for example by removing tags, accents or symbols). With the "username" account matcher, the username must be a valid WordPress login: letters a-z in any case, digits, spaces and . _ - @. When off, the changed value is used to find the account.', 'onelogin-saml-sso').'</p>';
+}
+
+function plugin_setting_boolean_onelogin_saml_reset_local_credentials_on_link($network = false)
+{
+    // Unset: on when the site allows registration.
+    $default = get_option('users_can_register') ? 'on' : '';
+    $value = $network ? get_site_option('onelogin_saml_reset_local_credentials_on_link', $default) : get_option('onelogin_saml_reset_local_credentials_on_link', $default);
+    echo '<input type="checkbox" name="onelogin_saml_reset_local_credentials_on_link" id="onelogin_saml_reset_local_credentials_on_link" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('The first time an existing account signs in through SAML, replace its local password with a random one, revoke its application passwords and end its other sessions. Administrators are not reset. On by default when the site allows registration.', 'onelogin-saml-sso').'</p>';
+}
+
+function plugin_setting_boolean_onelogin_saml_block_local_registration($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_block_local_registration') : get_option('onelogin_saml_block_local_registration');
+    echo '<input type="checkbox" name="onelogin_saml_block_local_registration" id="onelogin_saml_block_local_registration" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Refuse registrations through the WordPress registration form; accounts are created by single sign-on.', 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_textarea_onelogin_saml_trusted_url_domains($network = false)
@@ -304,6 +354,13 @@ function plugin_setting_boolean_onelogin_saml_role_mapping_multivalued_in_one_at
     echo '<input type="checkbox" name="onelogin_saml_role_mapping_multivalued_in_one_attribute_value" id="onelogin_saml_role_mapping_multivalued_in_one_attribute_value"
 		  '.($value ? 'checked="checked"' : '').'>
 		  <p class="description">'.__("Sometimes role values are provided in an unique attribute statement (instead multiple attribute statements). If that is the case, activate this and the plugin will try to split those values by ;<br>Use a regular expression pattern in order to extract complex data.", 'onelogin-saml-sso').'</p>';
+}
+
+function plugin_setting_boolean_onelogin_saml_role_mapping_reset_unmatched($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_role_mapping_reset_unmatched') : get_option('onelogin_saml_role_mapping_reset_unmatched');
+    echo '<input type="checkbox" name="onelogin_saml_role_mapping_reset_unmatched" id="onelogin_saml_role_mapping_reset_unmatched" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__("When the IdP sends the role attribute but none of its values match a mapping, set the user to the default role. A response without the role attribute leaves the roles unchanged. Has no effect while 'Preserve existing roles' is on.", 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_boolean_onelogin_saml_role_mapping_preserve_existing($network = false)
@@ -396,7 +453,8 @@ function plugin_setting_boolean_onelogin_saml_advanced_settings_debug($network =
 
 function plugin_setting_boolean_onelogin_saml_advanced_settings_strict_mode($network = false)
 {
-    $value = $network ? get_site_option('onelogin_saml_advanced_settings_strict_mode') : get_option('onelogin_saml_advanced_settings_strict_mode');
+    // Unset means on (php/settings.php), so an unchanged form must not turn strict mode off.
+    $value = $network ? get_site_option('onelogin_saml_advanced_settings_strict_mode', 'on') : get_option('onelogin_saml_advanced_settings_strict_mode', 'on');
     echo '<input type="checkbox" name="onelogin_saml_advanced_settings_strict_mode" id="onelogin_saml_advanced_settings_strict_mode"
 		  '.($value ? 'checked="checked"' : '').'>'.
           '<p class="description">'.__("If Strict Mode is enabled, WordPress will reject unsigned or unencrypted messages if it expects them signed or encrypted.
@@ -460,6 +518,20 @@ function plugin_setting_boolean_onelogin_saml_advanced_settings_want_assertion_s
           '<p class="description">'.__('Reject unsigned saml:Assertion received', 'onelogin-saml-sso').'</p>';
 }
 
+function plugin_setting_boolean_onelogin_saml_advanced_accept_cbc_encryption($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_advanced_accept_cbc_encryption', 'on') : get_option('onelogin_saml_advanced_accept_cbc_encryption', 'on');
+    echo '<input type="checkbox" name="onelogin_saml_advanced_accept_cbc_encryption" id="onelogin_saml_advanced_accept_cbc_encryption" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Accept encrypted assertions and NameIDs that use AES-CBC or 3DES. Turn off when the IdP encrypts with AES-GCM and RSA-OAEP.', 'onelogin-saml-sso').'</p>';
+}
+
+function plugin_setting_boolean_onelogin_saml_advanced_accept_rsa15_key_transport($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_advanced_accept_rsa15_key_transport', 'on') : get_option('onelogin_saml_advanced_accept_rsa15_key_transport', 'on');
+    echo '<input type="checkbox" name="onelogin_saml_advanced_accept_rsa15_key_transport" id="onelogin_saml_advanced_accept_rsa15_key_transport" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Accept encryption keys wrapped with RSA 1.5 (PKCS#1 v1.5). Turn off when the IdP encrypts with AES-GCM and RSA-OAEP.', 'onelogin-saml-sso').'</p>';
+}
+
 function plugin_setting_boolean_onelogin_saml_advanced_settings_want_assertion_encrypted($network = false)
 {
     $value = $network ? get_site_option('onelogin_saml_advanced_settings_want_assertion_encrypted') : get_option('onelogin_saml_advanced_settings_want_assertion_encrypted');
@@ -499,7 +571,7 @@ function plugin_setting_boolean_onelogin_saml_advanced_settings_use_proxy_vars($
     $value = $network ? get_site_option('onelogin_saml_advanced_settings_use_proxy_vars') : get_option('onelogin_saml_advanced_settings_use_proxy_vars');
     echo '<input type="checkbox" name="onelogin_saml_advanced_settings_use_proxy_vars" id="onelogin_saml_advanced_settings_use_proxy_vars"
 		  '.($value ? 'checked="checked"' : '').'>'.
-          '<p class="description">'.__('If your Wordpress instance is under a proxy or load balancer and you received SAML validation errors becase the response was received at wrong destionation which included wrong protocol or port, enable this flag and Proxy vars HTTP_X_FORWARDED_HOST, HTTP_X_FORWARDED_PROTO and HTTP_X_FORWARDED_PORT will be read.', 'onelogin-saml-sso').'</p>';
+          '<p class="description">'.__('Only enable this behind a proxy or load balancer that overwrites the X-Forwarded-Host, X-Forwarded-Proto and X-Forwarded-Port headers. The host, protocol and port used to check where a SAML message was sent come from the site URL, unless "Set Base URL" is set, so this flag is rarely needed.', 'onelogin-saml-sso').'</p>';
 }
 
 function plugin_setting_string_onelogin_saml_advanced_settings_set_baseurl($network = false)
@@ -585,7 +657,7 @@ function plugin_setting_select_onelogin_saml_advanced_requestedauthncontext($net
 
 function plugin_setting_select_onelogin_saml_advanced_signaturealgorithm($network = false)
 {
-    $signaturealgorithm_value = $network ? get_site_option('onelogin_saml_advanced_signaturealgorithm') : get_option('onelogin_saml_advanced_signaturealgorithm');
+    $signaturealgorithm_value = $network ? get_site_option('onelogin_saml_advanced_signaturealgorithm', XMLSecurityKey::RSA_SHA256) : get_option('onelogin_saml_advanced_signaturealgorithm', XMLSecurityKey::RSA_SHA256);
     $posible_signaturealgorithm_values = array(
         XMLSecurityKey::RSA_SHA1 => XMLSecurityKey::RSA_SHA1,
         XMLSecurityKey::DSA_SHA1 => XMLSecurityKey::DSA_SHA1,
@@ -604,9 +676,16 @@ function plugin_setting_select_onelogin_saml_advanced_signaturealgorithm($networ
          '<p class="description">'.__("Algorithm that will be used on signing process").'</p>';
 }
 
+function plugin_setting_boolean_onelogin_saml_advanced_reject_unsolicited($network = false)
+{
+    $value = $network ? get_site_option('onelogin_saml_advanced_reject_unsolicited') : get_option('onelogin_saml_advanced_reject_unsolicited');
+    echo '<input type="checkbox" name="onelogin_saml_advanced_reject_unsolicited" id="onelogin_saml_advanced_reject_unsolicited" '.($value ? 'checked="checked"' : '').'>'.
+        '<p class="description">'.esc_html__('Reject a SAML Response that answers an AuthnRequest (InResponseTo) when this browser has no record of starting that request. IdP-initiated logins, which carry no InResponseTo, still work. Responses that answer another request this browser started are always rejected. Needs HTTPS, so the browser sends the request cookie back with the IdP\'s cross-site POST.', 'onelogin-saml-sso').'</p>';
+}
+
 function plugin_setting_select_onelogin_saml_advanced_digestalgorithm($network = false)
 {
-    $digestalgorithm_value = $network ? get_site_option('onelogin_saml_advanced_digestalgorithm') : get_option('onelogin_saml_advanced_digestalgorithm');
+    $digestalgorithm_value = $network ? get_site_option('onelogin_saml_advanced_digestalgorithm', XMLSecurityDSig::SHA256) : get_option('onelogin_saml_advanced_digestalgorithm', XMLSecurityDSig::SHA256);
     $posible_digestalgorithm_values = array(
         XMLSecurityDSig::SHA1 => XMLSecurityDSig::SHA1,
         XMLSecurityDSig::SHA256 => XMLSecurityDSig::SHA256,
@@ -664,18 +743,118 @@ function plugin_section_advanced_settings_text()
     echo "<p>".__("Handle some other parameters related to customizations and security issues.<br>If signing/encryption is enabled, then x509 cert and private key for the SP must be provided. There are 2 ways:<br>
 		 1. Store them as files named sp.key and sp.crt on the 'certs' folder of the plugin. (Make sure that the <code>/cert</code> folder is read-protected and not exposed to internet.)<br>
 		 2. Store them at the database, filling the corresponding textareas.", 'onelogin-saml-sso')."</p>";
+    echo "<p>".sprintf(
+        /* translators: 1: PHP define line, 2: folder, 3: nginx rule */
+        esc_html__('To keep the files outside the web root, add %1$s to wp-config.php (with the trailing slash): sp.key and sp.crt are then read from %2$s. On nginx, which ignores .htaccess, block the plugin folder with %3$s.', 'onelogin-saml-sso'),
+        "<code>define('ONELOGIN_CUSTOMPATH', '/path/outside/webroot/');</code>",
+        '<code>/path/outside/webroot/certs/</code>',
+        '<code>location ~* /onelogin-saml-sso/php/certs/ { deny all; }</code>'
+    )."</p>";
 }
 
 function plugin_section_text()
 {
 }
 
+/**
+ * Boolean options that are on while they have never been saved. Network injection copies
+ * them as on when the network value was never saved, instead of turning them off.
+ */
+function onelogin_saml_default_on_options()
+{
+    return array(
+        'onelogin_saml_reject_normalized_identifiers',
+        'onelogin_saml_advanced_settings_strict_mode',
+        'onelogin_saml_advanced_accept_cbc_encryption',
+        'onelogin_saml_advanced_accept_rsa15_key_transport',
+    );
+}
+
+/**
+ * Options whose default depends on the site (see each renderer). Network injection leaves
+ * them alone while the network value was never saved.
+ */
+function onelogin_saml_site_default_options()
+{
+    return array(
+        'onelogin_saml_reset_local_credentials_on_link',
+    );
+}
+
+/**
+ * Sanitizes a setting value by its field type (see get_onelogin_saml_settings()).
+ */
+function onelogin_saml_sanitize_option_value($name, $type, $value, $network = false)
+{
+    $url_fields = array('onelogin_saml_idp_sso', 'onelogin_saml_idp_slo', 'onelogin_saml_advanced_settings_set_baseurl',
+        'onelogin_saml_customize_links_user_registration', 'onelogin_saml_customize_links_lost_password');
+    if ($type === 'boolean') {
+        return empty($value) ? '' : 'on';
+    }
+    if (is_array($value)) {
+        return array_map('sanitize_text_field', $value);
+    }
+    $value = is_string($value) ? $value : '';
+    if ($type === 'textarea') {
+        return sanitize_textarea_field($value);
+    }
+    if (in_array($name, $url_fields, true)) {
+        return esc_url_raw($value);
+    }
+    if ($name === 'onelogin_saml_role_mapping_multivalued_pattern') {
+        $value = trim($value);
+        if ($value !== '' && @preg_match($value, '') === false) {
+            add_settings_error($name, 'invalid_pattern', __('The role pattern is not a valid regular expression; the previous value was kept.', 'onelogin-saml-sso'));
+            return $network ? get_site_option($name, '') : get_option($name, '');
+        }
+        // A valid pattern is kept as typed: removing tags would change it. It is escaped on output.
+        return $value;
+    }
+    return sanitize_text_field($value);
+}
+
+/** Warn administrators when strict mode is off or debug mode is on. */
+function onelogin_saml_security_notices()
+{
+    if (!current_user_can('manage_options') || !is_saml_enabled()) {
+        return;
+    }
+    if (!get_option('onelogin_saml_advanced_settings_strict_mode', 'on')) {
+        echo '<div class="notice notice-warning"><p>' . esc_html__('OneLogin SAML SSO: strict mode is off, so SAML responses are accepted without checking audience, destination and expiry.', 'onelogin-saml-sso') . '</p></div>';
+    }
+    if (get_option('onelogin_saml_advanced_settings_debug', '')) {
+        echo '<div class="notice notice-warning"><p>' . esc_html__('OneLogin SAML SSO: debug mode is on and shows SAML validation details to visitors. Turn it off in production.', 'onelogin-saml-sso') . '</p></div>';
+    }
+    if (get_site_option('onelogin_saml_db_version') !== ONELOGIN_SAML_DB_VERSION) {
+        echo '<div class="notice notice-error"><p>' . esc_html__('OneLogin SAML SSO: the database table of processed SAML assertions could not be created, so SAML logins are refused. Check that the database user can create tables, then reload this page.', 'onelogin-saml-sso') . '</p></div>';
+    }
+}
+
+/**
+ * Give new installs a unique SP entity ID (the metadata URL) instead of the shared
+ * 'php-saml'. Existing installs keep theirs, because their IdP is configured for it.
+ */
+function onelogin_saml_default_entity_id()
+{
+    if (false === get_option('onelogin_saml_advanced_settings_sp_entity_id') && false === get_option('onelogin_saml_idp_entityid')) {
+        $login_url = wp_login_url();
+        add_option('onelogin_saml_advanced_settings_sp_entity_id', $login_url . (strpos($login_url, '?') === false ? '?' : '&') . 'saml_metadata');
+    }
+}
+
+function onelogin_saml_require_network_admin()
+{
+    if (!current_user_can('manage_network_options')) {
+        wp_die(esc_html__('Access Forbidden!', 'onelogin-saml-sso'), '', array('response' => 403));
+    }
+}
+
 function onelogin_saml_configuration_multisite()
 {
-    add_menu_page(__("Network SAML Settings"), __("Network SAML Settings"), 'manage_options', 'network_saml_settings', 'load_saml_network_config_page');
-    add_submenu_page('network_saml_settings', __("Network Global Settings"), __("Network Global Settings"), 'manage_options', 'network_saml_global_settings', 'load_saml_network_global_config_page');
-    add_submenu_page('network_saml_settings', __("Inject SAML Settings in sites"), __("Inject SAML Settings in sites"), 'manage_options', 'network_saml_injection', 'load_saml_network_injection');
-    add_submenu_page('network_saml_settings', __("Enable/Disable SAML on sites"), __("Enable/Disable SAML on sites"), 'manage_options', 'network_saml_enabler', 'load_saml_network_enabler');
+    add_menu_page(__("Network SAML Settings"), __("Network SAML Settings"), 'manage_network_options', 'network_saml_settings', 'load_saml_network_config_page');
+    add_submenu_page('network_saml_settings', __("Network Global Settings"), __("Network Global Settings"), 'manage_network_options', 'network_saml_global_settings', 'load_saml_network_global_config_page');
+    add_submenu_page('network_saml_settings', __("Inject SAML Settings in sites"), __("Inject SAML Settings in sites"), 'manage_network_options', 'network_saml_injection', 'load_saml_network_injection');
+    add_submenu_page('network_saml_settings', __("Enable/Disable SAML on sites"), __("Enable/Disable SAML on sites"), 'manage_network_options', 'network_saml_enabler', 'load_saml_network_enabler');
 }
 
 function load_saml_network_global_config_page()
@@ -700,6 +879,7 @@ function load_saml_network_enabler()
 
 function onelogin_saml_global_configuration_multisite_save()
 {
+    onelogin_saml_require_network_admin();
     check_admin_referer('network_saml_global_settings_validate'); // Nonce security check
 
     if (isset($_POST)) {
@@ -709,6 +889,9 @@ function onelogin_saml_global_configuration_multisite_save()
             $global_jit = false;
         }
         update_site_option("onelogin_network_saml_global_jit", $global_jit);
+
+        $trust = isset($_POST['trust_site_settings']) && $_POST['trust_site_settings'] === 'on';
+        update_site_option('onelogin_network_saml_trust_site_settings', $trust);
     }
 
     wp_redirect(add_query_arg(
@@ -723,13 +906,14 @@ function onelogin_saml_global_configuration_multisite_save()
 
 function onelogin_saml_configuration_multisite_save()
 {
+    onelogin_saml_require_network_admin();
     check_admin_referer('network_saml_settings_validate'); // Nonce security check
 
     $fields = get_onelogin_saml_settings();
 
     foreach (array_keys($fields) as $section) {
-        foreach (array_keys($fields[$section]) as $name) {
-            update_site_option($name, wp_unslash($_POST[$name]));
+        foreach ($fields[$section] as $name => $data) {
+            update_site_option($name, onelogin_saml_sanitize_option_value($name, $data[1], isset($_POST[$name]) ? wp_unslash($_POST[$name]) : '', true));
         }
     }
 
@@ -745,6 +929,9 @@ function onelogin_saml_configuration_multisite_save()
 
 function onelogin_saml_configuration_multisite_injection()
 {
+    onelogin_saml_require_network_admin();
+    check_admin_referer('network_saml_injection_validate');
+
     $updated = false;
     if (!empty($_POST) && isset($_POST['inject_saml_in_site'])) {
         $fields = get_onelogin_saml_settings();
@@ -753,7 +940,14 @@ function onelogin_saml_configuration_multisite_injection()
             foreach (array_keys($fields) as $section) {
                 foreach (array_keys($fields[$section]) as $name) {
                     $name = sanitize_key($name);
-                    update_blog_option($site_id, $name, get_site_option($name, ''));
+                    if ($name === 'onelogin_saml_enabled' && get_site_option($name) !== 'on') {
+                        continue; // enabling is the enabler's job: injection never turns SAML off
+                    }
+                    if (in_array($name, onelogin_saml_site_default_options(), true) && get_site_option($name, null) === null) {
+                        continue; // never saved at network level: the site keeps its own default
+                    }
+                    $default = in_array($name, onelogin_saml_default_on_options(), true) ? 'on' : '';
+                    update_blog_option($site_id, $name, get_site_option($name, $default));
                 }
             }
         }
@@ -772,6 +966,9 @@ function onelogin_saml_configuration_multisite_injection()
 
 function onelogin_saml_configuration_multisite_enabler()
 {
+    onelogin_saml_require_network_admin();
+    check_admin_referer('network_saml_enabler_validate');
+
     $updated = false;
     if (!empty($_POST)) {
         $enable_on_sites = array();
@@ -786,7 +983,7 @@ function onelogin_saml_configuration_multisite_enabler()
             if (in_array($site->id, $enable_on_sites)) {
                 $value = "on";
             }
-            update_blog_option($site->id, 'onelogin_saml_enabled', $value);
+            update_blog_option($site->id, 'onelogin_saml_enabled', $value ? 'on' : '');
         }
         $updated = true;
     }
@@ -915,6 +1112,18 @@ function get_onelogin_saml_settings_options()
             __('Prevent Accents', 'onelogin-saml-sso'),
             'boolean'
         ),
+        'onelogin_saml_reject_normalized_identifiers' => array(
+            __('Reject altered usernames and emails', 'onelogin-saml-sso'),
+            'boolean'
+        ),
+        'onelogin_saml_reset_local_credentials_on_link' => array(
+            __('Reset local password on first SAML login', 'onelogin-saml-sso'),
+            'boolean'
+        ),
+        'onelogin_saml_block_local_registration' => array(
+            __('Block WordPress registration while SAML is enabled', 'onelogin-saml-sso'),
+            'boolean'
+        ),
         'onelogin_saml_trusted_url_domains' => array(
             __('Trust URL domains on RelayState', 'onelogin-saml-sso'),
             'textarea'
@@ -975,6 +1184,11 @@ function get_onelogin_saml_settings_role_mapping()
 
     $fields['onelogin_saml_role_mapping_preserve_existing'] = array(
         __('Preserve existing roles', 'onelogin-saml-sso'),
+        'boolean'
+    );
+
+    $fields['onelogin_saml_role_mapping_reset_unmatched'] = array(
+        __('Reset role when no mapping matches', 'onelogin-saml-sso'),
         'boolean'
     );
 
@@ -1081,6 +1295,14 @@ function get_onelogin_saml_settings_advanced()
             __('Reject Unencrypted Assertions', 'onelogin-saml-sso'),
             'boolean'
         ),
+        'onelogin_saml_advanced_accept_cbc_encryption' =>  array(
+            __('Accept AES-CBC and 3DES encrypted assertions', 'onelogin-saml-sso'),
+            'boolean'
+        ),
+        'onelogin_saml_advanced_accept_rsa15_key_transport' =>  array(
+            __('Accept RSA 1.5 key transport', 'onelogin-saml-sso'),
+            'boolean'
+        ),
         'onelogin_saml_advanced_settings_retrieve_parameters_from_server' =>  array(
             __('Retrieve Parameters From Server', 'onelogin-saml-sso'),
             'boolean'
@@ -1124,6 +1346,10 @@ function get_onelogin_saml_settings_advanced()
         'onelogin_saml_advanced_digestalgorithm' =>  array(
             __('Digest Algorithm', 'onelogin-saml-sso'),
             'select'
+        ),
+        'onelogin_saml_advanced_reject_unsolicited' =>  array(
+            __('Reject responses to requests this browser did not start', 'onelogin-saml-sso'),
+            'boolean'
         )
     );
 }
