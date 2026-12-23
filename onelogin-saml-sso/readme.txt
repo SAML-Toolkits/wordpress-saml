@@ -1,6 +1,6 @@
-=== OneLogin SAML SSO ===
-Contributors: onelogin
-Tags: sso, saml, single sign on, onelogin, okta, adfs, azure
+=== IAM Digital Services SAML SSO (old OneLogin) ===
+Contributors: IAM DIgital Services, onelogin
+Tags: sso, saml, single sign on, onelogin, okta
 Requires at least: 5.6
 Tested up to: 7.1.4
 Requires PHP: 8.0

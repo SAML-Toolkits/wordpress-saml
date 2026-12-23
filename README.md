@@ -1,6 +1,6 @@
-# wordpress-onelogin. OneLogin SAML plugin for Wordpress. #
+# wordpress-onelogin. IAM Digital Services SAML SSO (old OneLogin) plugin for Wordpress. #
 
-Uses the new Onelogin PHP-SAML Toolkit. Review its [dependences](https://github.com/onelogin/php-saml#dependences)
+Uses the PHP-SAML Toolkit. Review its [dependences](https://github.com/SAML-Toolkits/php-saml)
 
 In order to install it, move the onelogin-saml-sso inside the wp-content/plugins folder.
 Once moved, activate the plugin and configure it.

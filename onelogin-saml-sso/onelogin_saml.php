@@ -1,12 +1,15 @@
 <?php
 /*
-Plugin Name: OneLogin SAML SSO
-Plugin URI: https://github.com/onelogin/wordpress-saml
-Description: Give users secure one-click access to WordPress from OneLogin. This SAML integration eliminates passwords and allows you to authenticate users against your existing Active Directory or LDAP server as well increase security using YubiKeys or VeriSign VIP Access, browser PKI certificates and OneLogin's flexible security policies. OneLogin is pre-integrated with thousands of apps and handles all of your SSO needs in the cloud and behind the firewall.
-Author: OneLogin, Inc.
+Plugin Name: IAM Digital Services SAML SSO (old OneLogin)
+Plugin URI: https://github.com/SAML-Toolkits/wordpress-saml
+Description: Give users secure one-click access to WordPress from an Identity Provider. This SAML integration eliminates passwords and allows you to authenticate users against your existing Active Directory or LDAP server as well increase security using Passkeys.
+Author: IAM DIgital Services SL & OneLogin, Inc.
 Version: 3.8.0
 Requires PHP: 8.0
+Author URI: http://www.iamdigitalservices.com
 Author URI: http://www.onelogin.com
+License: GPL2
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 */
 
 // Make sure we don't expose any info if called directly
