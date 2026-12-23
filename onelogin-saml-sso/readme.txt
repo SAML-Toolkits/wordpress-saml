@@ -1,27 +1,130 @@
 === IAM Digital Services SAML SSO (old OneLogin) ===
-Contributors: IAM DIgital Services, onelogin
+Contributors: sixtomartin, onelogin
 Tags: sso, saml, single sign on, onelogin, okta
 Requires at least: 5.6
 Tested up to: 7.1.4
 Requires PHP: 8.0
 Stable tag: 3.8.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-This plugin provides single sign-on via SAML and gives users one-click access to their WordPress accounts from identity providers like OneLogin.
+SAML 2.0 single sign-on for WordPress and multisite with Entra ID, Okta, Google, Keycloak or any SAML IdP, plus user provisioning and Single Logout.
 
 == Description ==
 
-This SAML plugin eliminates passwords and allows you to authenticate WordPress users (typically editors) against your existing Active Directory or LDAP server as well increase security using YubiKeys or VeriSign VIP Access via OneLogin. OneLogin is pre-integrated with thousands of apps and handles all of your SSO needs in the cloud and behind the firewall.
+IAM Digital Services SAML SSO connects WordPress to your identity provider (IdP) with SAML 2.0. Users sign in with the account they already have at the IdP, protected by its password policy, multi-factor authentication or passkeys, and WordPress accounts follow your directory: they are created, updated and given roles from the attributes the IdP sends. With password logins turned off, disabling someone at the IdP also closes their access to WordPress.
 
-* Eliminate passwords in WordPress
-* Allow users to sign into WordPress with their *Active Directory* or *LDAP* credentials
-* Give users one-click access from your intranet
-* Increase security using browser PKI certificates or two-factor authentication from *Yubico* or *VeriSign*
-* Easily prevent access from former employees and contractors
+It works with Microsoft Entra ID (Azure AD), Okta, Google Workspace, AD FS, Keycloak, OneLogin, PingFederate, Shibboleth, SimpleSAMLphp and any other SAML 2.0 identity provider, on single sites and multisite networks.
 
-If you used this plugin before 2.2.0 with just-in-time provision active, Read: https://wpvulndb.com/vulnerabilities/8508
-To mitigate that bug, place the script at the root of wordpress and execute it (later remove it) https://gist.github.com/pitbulk/a8223c90a3534e9a7d5e0a93009a094f
+The plugin was created by OneLogin and is now maintained by IAM Digital Services, the maintainers of the open source SAML toolkits for PHP, Python and Ruby. It is built on the php-saml toolkit, bundled with the plugin.
+
+= Single sign-on =
+
+* Login started from WordPress (SP-initiated) or from the IdP's app portal (IdP-initiated).
+* Single Logout (SLO), started by WordPress or by the IdP.
+* "Force SAML login" to require SAML for the whole site, or a SAML link next to the WordPress login form.
+* Service provider metadata at `/wp-login.php?saml_metadata` to register WordPress at the IdP, and a page that validates the settings.
+* Customizable login link message, "Remember me" and redirection after login.
+
+= User provisioning =
+
+* Just-in-time provisioning: the WordPress account is created at the first SAML login.
+* Email, first name, last name, nickname and roles updated at every login.
+* Attribute mapping by Name or FriendlyName, with multi-valued attributes.
+* Role mapping from IdP groups to WordPress roles: several roles per user, groups sent in one value split with a regular expression, role precedence, and an option to keep the roles given in WordPress.
+* Accounts matched by username or by email.
+
+= Account security =
+
+* "Prevent local login" refuses every password login (login form, XML-RPC, application passwords and the login forms of other plugins), with an emergency switch in wp-config.php.
+* Users can be stopped from changing their email or password, resetting their password or registering a WordPress account.
+* Optionally, the local password of an existing account is reset the first time it signs in with SAML.
+
+= SAML security =
+
+* Signed and encrypted assertions, signed AuthnRequest and logout messages, SHA-256 by default.
+* Strict validation, replay protection (each assertion is accepted only once) and an optional check that a response answers a request the same browser started.
+* The service provider private key can be kept in the database or in files outside the web root.
+
+= Multisite =
+
+* Network settings that can be copied to every site, or settings per site.
+* SAML enabled per site from the network admin, and users provisioned in every site with global just-in-time provisioning.
+* A site's own SAML settings cannot sign in super admins or users of other sites, unless the network trusts site-level settings.
+
+= For developers =
+
+Filters and actions to customize the flow: `onelogin_saml_attrs`, `onelogin_saml_attrs_pre_setup_user`, `onelogin_saml_after_login_redirect_url`, `onelogin_saml_show_no_user_error_response`, `onelogin_saml_allow_local_login`, `onelogin_saml_public_ajax_actions` and `onelogin_disable_saml_sso`.
+
+== Installation ==
+
+1. Install the plugin from Plugins > Add New, or upload the `onelogin-saml-sso` folder to `wp-content/plugins/`.
+2. Activate it (on multisite, network-activate it and use the "Network SAML Settings" menu of the network admin).
+3. Open Settings > SSO/SAML Settings and enter the IdP Entity ID, Single Sign On Service URL, Single Log Out Service URL and X.509 certificate, found in the metadata of your IdP.
+4. Register WordPress at the IdP with the service provider metadata at `https://your-site/wp-login.php?saml_metadata`. The Assertion Consumer Service URL is `https://your-site/wp-login.php?saml_acs` and the Single Logout URL `https://your-site/wp-login.php?saml_sls`.
+5. Map the IdP attributes (at least the username or the email) and, if wanted, the roles.
+6. Check "Enable", save, and validate the settings with the link at the top of the settings page.
+7. Test a SAML login in a private browser window while keeping your administrator session open, before turning on "Force SAML login" or "Prevent local login".
+
+Some hosts (for example WP Engine) cache plugins and protect `wp-login.php`: ask them to exclude this plugin from the cache and to allow HTTP POST requests to `wp-login.php` from the IdP.
 
 == Frequently Asked Questions ==
+
+= Which identity providers does it work with? =
+
+Any SAML 2.0 identity provider, for example Microsoft Entra ID, Okta, Google Workspace, AD FS, Keycloak, OneLogin, PingFederate, Shibboleth or SimpleSAMLphp. The plugin needs the IdP Entity ID, its Single Sign On URL, its X.509 certificate and, for Single Logout, its Single Logout URL. All are in the IdP's metadata.
+
+= What do I register at the identity provider? =
+
+The service provider metadata at `https://your-site/wp-login.php?saml_metadata`, which most IdPs can import. Otherwise enter the SP Entity ID shown there, the Assertion Consumer Service URL `https://your-site/wp-login.php?saml_acs` (HTTP-POST) and the Single Logout URL `https://your-site/wp-login.php?saml_sls` (HTTP-Redirect). Then have the IdP send at least the username or the email as attributes.
+
+= How can administrators still sign in with their WordPress password? =
+
+With "Keep Local login" on, the login page shows the WordPress form and a link to sign in with SAML. With it off, the login page goes straight to the IdP, and `https://your-site/wp-login.php?normal` still shows the WordPress form, unless "Prevent use of ?normal" ("Prevent local login" in this FAQ) is on. Keep an administrator session open while you test the SAML settings.
+
+= Does it work on multisite? =
+
+Yes. Network-activate the plugin and use the "Network SAML Settings" menu of the network admin: set the SAML settings once and copy them to the sites, enable SAML per site, and choose whether users are provisioned in every site (global JIT). Site administrators can also have their own SAML settings, but those cannot sign in super admins or users of other sites unless "Trust site-level SAML settings" is on.
+
+= The login fails with "The username could not be retrieved from the IdP and is required" =
+
+When the IdP sends attributes, the username and the email are read only from the attributes named in the Attribute Mapping section, and both are required. The names must match exactly what the IdP sends. Microsoft Entra ID and AD FS usually send claim URIs, for example `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress` for the email and `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name` for the user principal name. Look at the attribute names in the IdP's SAML configuration (or in a browser SAML tracer), copy them to the mapping, or turn on "Use FriendlyName" if the IdP sends friendly names. The same applies to "The email could not be retrieved from the IdP".
+
+= The login fails with "Sorry, that username already exists!" =
+
+The account matcher did not find the user, so the plugin tried to create a new account with a username that is already taken. This usually happens with the "email" matcher when the email at the IdP no longer matches the one stored in WordPress. Fix the email of the WordPress account, or match accounts by username.
+
+= With "Force SAML login" on, how do I let feeds, health checks, scripts or some IP addresses through? =
+
+WP-Cron and WP-CLI are never redirected to the IdP. For other requests, return `true` from the `onelogin_disable_saml_sso` filter, in a must-use plugin. SAML is then off for those requests only, so anything you let through is public. For example, for the feeds:
+
+`add_filter('onelogin_disable_saml_sso', function ($disable) { $path = (string) parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH); return $disable || strpos($path, '/feed/') !== false; });`
+
+For an IP address, compare `$_SERVER['REMOTE_ADDR']` instead (behind a proxy, use the address the proxy gives you only if you trust it). Scripts can also use the REST API with application passwords of a local account, unless "Prevent local login" is on.
+
+= "Force SAML login" does not protect cached pages or uploaded files =
+
+The plugin runs when WordPress handles the request. Pages served by a page cache (WP Super Cache, a host's cache, a CDN) and files under `wp-content/uploads` are sent by the web server without asking WordPress, so they are not protected. With "Force SAML login" on, turn off page caching for visitors who are not signed in, and protect the uploads folder at the web server or with a plugin that serves media through WordPress. Hosts such as WP Engine also need to exclude this plugin from their cache and allow the IdP's HTTP POST to `wp-login.php`.
+
+= After the SAML login, users land on the home page instead of the page they asked for =
+
+With "Force SAML login" on, or when the login starts from a WordPress link with `redirect_to`, the plugin sends the page as RelayState and returns to it after the login. Logins started at the IdP have no page to return to, unless the IdP sets a RelayState: they go to the home page, or to the URL returned by the `onelogin_saml_after_login_redirect_url` filter. A RelayState on another domain is followed only if that domain is listed in "Trust URL domains on RelayState".
+
+= How do I save other SAML attributes, for example in user meta? =
+
+Use the `onelogin_saml_attrs` action. It runs after each SAML login with the attributes (each one an array of values), the user, the user ID and whether the user was just created:
+
+`add_action('onelogin_saml_attrs', function ($attrs, $user, $user_id, $newuser) { if (!empty($attrs['department'][0])) { update_user_meta($user_id, 'department', sanitize_text_field($attrs['department'][0])); } }, 10, 4);`
+
+`onelogin_saml_attrs_pre_setup_user` runs with the attributes before the account is created or updated.
+
+= A role removed at the IdP stays in WordPress =
+
+By default, a login only changes roles when a role mapping matches. Turn on "Reset role when no mapping matches" in the Role Mapping section so that a user whose groups no longer match any mapping gets the default role. It applies when the IdP sends the role attribute, and not with "Preserve existing roles". Role mapping never changes the roles of the user with ID 1, and it does not grant or remove super admin rights on multisite.
+
+= Is the plugin free? Is it still maintained? =
+
+Yes to both. It is free and open source (GPLv2 or later), and maintained by IAM Digital Services, the maintainers of the SAML toolkits. Ask questions in this forum, report bugs on https://github.com/SAML-Toolkits/wordpress-saml/issues and security issues privately through "Report a vulnerability" in the Security tab of that repository.
 
 = With "Force SAML login" on, a front-end feature that uses admin-ajax.php stopped working for visitors =
 
@@ -37,7 +140,7 @@ Since 3.8.0, "Prevent local login" refuses every login with a password: the logi
 
 = Where should I keep the SP private key? =
 
-Either in the database (advanced settings) or as files. Files in the plugin's `php/certs/` folder must never be served by the web server: the folder ships an `.htaccess` that denies access on Apache 2.2 and 2.4, but nginx and some hosts ignore it (on nginx add `location ~* /onelogin-saml-sso/php/certs/ { deny all; }`). The settings validation page warns when the key can be downloaded. Better, keep the files outside the web root: add `define('ONELOGIN_CUSTOMPATH', '/path/outside/webroot/');` to wp-config.php (with the trailing slash) and put `sp.key` and `sp.crt` in `/path/outside/webroot/certs/`.
+Either in the database (advanced settings) or as files. Files in the plugin's `php/certs/` folder must never be served by the web server: the folder ships an `.htaccess` that denies access on Apache 2.2 and 2.4, but nginx and some hosts ignore it (on nginx add `location ~* /onelogin-saml-sso/php/certs/ { deny all; }`). The settings validation page warns when the key can be downloaded. Plugin updates replace the plugin folder, so files in `php/certs/` are lost at each update. Better, keep the files outside the web root: add `define('ONELOGIN_CUSTOMPATH', '/path/outside/webroot/');` to wp-config.php (with the trailing slash) and put `sp.key` and `sp.crt` in `/path/outside/webroot/certs/`.
 
 = Does the alternative ACS endpoint work with a custom folder layout? =
 

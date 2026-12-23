@@ -35,7 +35,7 @@ function onelogin_saml_configuration_render()
     ?>
 		<div class="wrap">
 			<div class="alignleft">
-				<a href="http://www.onelogin.com"><img src="<?php echo esc_url(plugins_url('onelogin.png', dirname(__FILE__)));?>"></a>
+				<a href="https://iamdigitalservices.com" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;text-decoration:none"><img src="<?php echo esc_url(plugins_url('iamdigitalservices.png', dirname(__FILE__)));?>" width="40" height="40" alt="">IAM Digital Services</a>
 			</div>
 			<div class="alignright">
 				<a href="<?php echo esc_url(get_site_url().'/wp-login.php?saml_metadata'); ?>" target="blank"><?php echo __("Go to the metadata of this SP", 'onelogin-saml-sso');?></a><br>
@@ -61,9 +61,14 @@ function onelogin_saml_configuration()
 {
     $current_screen = add_submenu_page('options-general.php', 'SSO/SAML Settings', 'SSO/SAML Settings', onelogin_saml_settings_capability(), 'onelogin_saml_configuration', 'onelogin_saml_configuration_render');
 
-    $helpText = '<p>' . __('This plugin provides single sign-on via SAML and gives users one-click access to their WordPress accounts from identity providers like OneLogin', 'onelogin-saml-sso') . '</p>' .
-        '<p><strong>' . __('For more information', 'onelogin-saml-sso') . '</strong> '.__("access to the", 'onelogin-saml-sso').' <a href="https://onelogin.zendesk.com/hc/en-us/articles/201173454-Configuring-SAML-for-WordPress" target="_blank">'.__("Plugin Info", 'onelogin-saml-sso').'</a> ' .
-        __("or visit", 'onelogin-saml-sso') . ' <a href="http://onelogin.com/" target="_blank">OneLogin, Inc.</a>' . '</p>';
+    $helpText = '<p>' . esc_html__('This plugin provides SAML 2.0 single sign-on: users sign in to WordPress with their account at a SAML identity provider (IdP).', 'onelogin-saml-sso') . '</p>' .
+        '<p>' . sprintf(
+            /* translators: 1: plugin page URL, 2: source code URL, 3: IAM Digital Services URL */
+            __('For more information, read the <a href="%1$s" target="_blank" rel="noopener">plugin page</a> and the <a href="%2$s" target="_blank" rel="noopener">source code and issues</a>, or visit <a href="%3$s" target="_blank" rel="noopener">IAM Digital Services</a>.', 'onelogin-saml-sso'),
+            'https://wordpress.org/plugins/onelogin-saml-sso/',
+            'https://github.com/SAML-Toolkits/wordpress-saml',
+            'https://iamdigitalservices.com'
+        ) . '</p>';
 
     $current_screen = convert_to_screen($current_screen);
     WP_Screen::add_old_compat_help($current_screen, $helpText);

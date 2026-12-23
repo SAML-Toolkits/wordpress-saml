@@ -2,13 +2,14 @@
 /*
 Plugin Name: IAM Digital Services SAML SSO (old OneLogin)
 Plugin URI: https://github.com/SAML-Toolkits/wordpress-saml
-Description: Give users secure one-click access to WordPress from an Identity Provider. This SAML integration eliminates passwords and allows you to authenticate users against your existing Active Directory or LDAP server as well increase security using Passkeys.
-Author: IAM DIgital Services SL & OneLogin, Inc.
+Description: SAML 2.0 single sign-on for WordPress and multisite. Users sign in with their identity provider account (Microsoft Entra ID, Okta, Google Workspace, AD FS, Keycloak or any other SAML 2.0 IdP), with its multi-factor authentication or passkeys. Accounts and roles are created and updated from the attributes the IdP sends, and Single Logout ends both sessions.
+Author: IAM Digital Services SL & OneLogin, Inc.
+Author URI: https://iamdigitalservices.com
 Version: 3.8.0
+Requires at least: 5.6
 Requires PHP: 8.0
-Author URI: http://www.iamdigitalservices.com
-Author URI: http://www.onelogin.com
-License: GPL2
+Text Domain: onelogin-saml-sso
+License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 */
 
